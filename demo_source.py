@@ -93,7 +93,8 @@ def demo_loop(state, interval, stop):
             post={"code": code, "stage": post_stage(code) if powered else "Powered off", "available": True},
             events=events[:12],
         )
-        demo_series = {"cpu": round(92 * load, 1), "mem_used": (14 + 10 * load) * 2 ** 30,
+        demo_series = {"cpu": round(92 * load, 1), "mem_used": (14 + 30 * load) * 2 ** 30,
+                       "mem_dram": (14 + 10 * load) * 2 ** 30, "mem_pmem": 20 * load * 2 ** 30,
                        "disk.nvme1n1.r": 2e6 * load, "disk.nvme1n1.w": 8e6 * load, "disk.nvme1n1.busy": 12 * load,
                        "disk.nvme0n1.r": 0, "disk.nvme0n1.w": 0, "disk.nvme0n1.busy": 0,
                        "net.eno2np1.rx": 1e5 + 1e5 * load, "net.eno2np1.tx": 4e4 * load,

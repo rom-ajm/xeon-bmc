@@ -42,13 +42,16 @@ window.XB = window.XB || {};
       cpu: { total_pct: +((avg(0) + avg(1)) / 2).toFixed(1), per_cpu_pct: per, model: "Intel(R) Xeon(R) Gold 6252 CPU @ 2.10GHz",
         sockets: [0, 1].map(s => ({ id: s, pct: avg(s), cpus: cpusOf(s), cores: 24, threads: 48,
           mhz_avg: Math.round(1200 + 2300 * load + jitter(80)) })) },
-      memory: { total_bytes: 568 * GiB, used_bytes: dramUsed + 40 * GiB * load, available_bytes: 500 * GiB,
+      memory: { total_bytes: 558.8 * GiB, used_bytes: dramUsed + 40 * GiB * load, available_bytes: 500 * GiB,
         cached_bytes: 6 * GiB, swap_total_bytes: 18 * GiB, swap_used_bytes: 0,
+        dram_total_bytes: 62.8 * GiB, dram_used_bytes: dramUsed, pmem_total_bytes: 496 * GiB, pmem_used_bytes: 40 * GiB * load,
         nodes: [
-          { id: 0, kind: "dram", cpus: cpusOf(0), total_bytes: 31.3 * GiB, used_bytes: dramUsed * 0.55 },
-          { id: 1, kind: "dram", cpus: cpusOf(1), total_bytes: 31.5 * GiB, used_bytes: dramUsed * 0.45 },
-          { id: 2, kind: "pmem", cpus: [], total_bytes: 248 * GiB, used_bytes: 22 * GiB * load },
-          { id: 3, kind: "pmem", cpus: [], total_bytes: 248 * GiB, used_bytes: 18 * GiB * load },
+          { id: 0, kind: "dram", cpus: cpusOf(0), total_bytes: 31.3 * GiB, used_bytes: dramUsed * 0.55 + 3 * GiB,
+            inuse_bytes: dramUsed * 0.55, cache_bytes: 3 * GiB },
+          { id: 1, kind: "dram", cpus: cpusOf(1), total_bytes: 31.5 * GiB, used_bytes: dramUsed * 0.45 + 3 * GiB,
+            inuse_bytes: dramUsed * 0.45, cache_bytes: 3 * GiB },
+          { id: 2, kind: "pmem", cpus: [], total_bytes: 248 * GiB, used_bytes: 22 * GiB * load, inuse_bytes: 22 * GiB * load, cache_bytes: 0 },
+          { id: 3, kind: "pmem", cpus: [], total_bytes: 248 * GiB, used_bytes: 18 * GiB * load, inuse_bytes: 18 * GiB * load, cache_bytes: 0 },
         ] },
       disks: [
         { name: "nvme0n1", model: "INTEL MDTPE21K375GA", read_bps: 0, write_bps: 0, busy_pct: 0 },
@@ -102,7 +105,8 @@ window.XB = window.XB || {};
       const sample = { cpu1: +c1.toFixed(1), cpu2: +c2.toFixed(1), load1: host ? host.cpu.sockets[0].pct : null,
         load2: host ? host.cpu.sockets[1].pct : null };
       if (host) {
-        Object.assign(sample, { cpu: host.cpu.total_pct, mem_used: host.memory.used_bytes });
+        Object.assign(sample, { cpu: host.cpu.total_pct, mem_used: host.memory.used_bytes,
+          mem_dram: host.memory.dram_used_bytes, mem_pmem: host.memory.pmem_used_bytes });
         host.disks.forEach(d => Object.assign(sample, { [`disk.${d.name}.r`]: d.read_bps, [`disk.${d.name}.w`]: d.write_bps, [`disk.${d.name}.busy`]: d.busy_pct }));
         host.net.forEach(n => Object.assign(sample, { [`net.${n.iface}.rx`]: n.rx_bps, [`net.${n.iface}.tx`]: n.tx_bps }));
       }

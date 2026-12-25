@@ -34,7 +34,8 @@ LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 REAL_FS = frozenset({"ext4", "ext3", "ext2", "xfs", "btrfs", "zfs", "vfat", "f2fs"})
 SKIP_DISK_PREFIXES = ("loop", "ram", "zram", "dm-")
 MEM_KEYS = ("total_bytes", "used_bytes", "available_bytes", "cached_bytes",
-            "swap_total_bytes", "swap_used_bytes")
+            "swap_total_bytes", "swap_used_bytes", "dram_total_bytes", "dram_used_bytes",
+            "pmem_total_bytes", "pmem_used_bytes")
 SECTOR = 512  # /proc/diskstats always counts 512-byte sectors
 TOP_PROCS = 40  # individual processes, busiest first
 MAX_GROUPS = 300  # processes grouped by name (all of them, capped to bound the response)
@@ -279,21 +280,41 @@ def numa_nodes():
         mi = parse_meminfo(read(os.path.join(base, n, "meminfo")))
         cpus = parse_cpulist(read(os.path.join(base, n, "cpulist")))
         total = mi.get("MemTotal", 0)
-        used = mi.get("MemUsed", total - mi.get("MemFree", total))
+        used = max(mi.get("MemUsed", total - mi.get("MemFree", total)), 0)
+        # In use without the page cache, like free(1): the Optane nodes are mostly cache.
+        cache = max(mi.get("FilePages", 0) + mi.get("SReclaimable", 0) - mi.get("Shmem", 0), 0)
+        inuse = max(used - cache, 0)
         nodes.append({"id": int(n[4:]), "kind": "dram" if cpus else "pmem", "cpus": cpus,
-                      "total_bytes": total, "used_bytes": max(used, 0)})
+                      "total_bytes": total, "used_bytes": used,
+                      "inuse_bytes": inuse, "cache_bytes": used - inuse})
     return nodes
+
+
+def tiers(used, nodes):
+    """Split the system's in-use memory into DRAM and Optane. Optane is what its nodes
+    hold outside the page cache; DRAM is the rest, so the two always add up to used."""
+    out = dict.fromkeys(("dram_total_bytes", "dram_used_bytes", "pmem_total_bytes", "pmem_used_bytes"))
+    pmem = [n for n in nodes if n["kind"] == "pmem"]
+    if not nodes or not pmem:
+        return out
+    out["pmem_total_bytes"] = sum(n["total_bytes"] for n in pmem)
+    out["pmem_used_bytes"] = min(sum(n["inuse_bytes"] for n in pmem), used)
+    out["dram_total_bytes"] = sum(n["total_bytes"] for n in nodes if n["kind"] == "dram")
+    out["dram_used_bytes"] = used - out["pmem_used_bytes"]
+    return out
 
 
 def memory():
     mi = parse_meminfo(read(os.path.join(PROC, "meminfo")))
     total, avail = mi.get("MemTotal", 0), mi.get("MemAvailable", mi.get("MemFree", 0))
+    used, nodes = max(total - avail, 0), numa_nodes()
     return {
-        "total_bytes": total, "used_bytes": max(total - avail, 0), "available_bytes": avail,
+        "total_bytes": total, "used_bytes": used, "available_bytes": avail,
         "cached_bytes": mi.get("Cached", 0) + mi.get("Buffers", 0) + mi.get("SReclaimable", 0),
         "swap_total_bytes": mi.get("SwapTotal", 0),
         "swap_used_bytes": max(mi.get("SwapTotal", 0) - mi.get("SwapFree", 0), 0),
-        "nodes": numa_nodes(),
+        **tiers(used, nodes),
+        "nodes": nodes,
     }
 
 

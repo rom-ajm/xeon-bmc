@@ -185,20 +185,28 @@ window.XB = window.XB || {};
   }
 
   function viewMem(s, d, body) {
-    const m = s.host.memory, nodes = m.nodes || [];
-    const box = chartBox("pm", "Memory in use", [["In use", "--series-2"]]);
+    const m = s.host.memory, nodes = m.nodes || [], split = m.pmem_used_bytes != null;
+    const of = (used, total) => [XB.pct(100 * used / Math.max(1, total)), `of ${XB.bytes(total)}`].join(" ");
+    const lines = split ? [["Total", "--text-secondary", "mem_used"], ["DRAM", "--series-1", "mem_dram"], ["Optane", "--series-2", "mem_pmem"]]
+      : [["In use", "--series-2", "mem_used"]];
+    const box = chartBox("pm", "Memory in use", lines);
     const stats = el("div", { class: "stats" },
       stat("In use", XB.bytes(m.used_bytes), XB.pct(100 * m.used_bytes / Math.max(1, m.total_bytes))),
+      ...(split ? [stat("DRAM", XB.bytes(m.dram_used_bytes), of(m.dram_used_bytes, m.dram_total_bytes)),
+        stat("Optane", XB.bytes(m.pmem_used_bytes), of(m.pmem_used_bytes, m.pmem_total_bytes))] : []),
       stat("Available", XB.bytes(m.available_bytes)), stat("Cached", XB.bytes(m.cached_bytes)),
       stat("Swap used", XB.bytes(m.swap_used_bytes), `of ${XB.bytes(m.swap_total_bytes)}`), stat("Total", XB.bytes(m.total_bytes)));
     const pools = el("div", { class: "pools" }, el("div", { class: "sub-h" }, "Per NUMA node"),
-      ...nodes.map(n => XB.rowBar(`${n.kind === "pmem" ? "Optane" : "DRAM"} · node ${n.id}${n.cpus && n.cpus.length ? "" : " (no CPUs)"}`,
-        `${XB.bytes(n.used_bytes)} / ${XB.bytes(n.total_bytes)}`, 100 * n.used_bytes / Math.max(1, n.total_bytes), n.kind === "pmem" ? "pmem" : "")));
+      ...nodes.map(n => {
+        const used = n.inuse_bytes ?? n.used_bytes, cache = n.cache_bytes ? ` + ${XB.bytes(n.cache_bytes)} cache` : "";
+        return XB.rowBar(`${n.kind === "pmem" ? "Optane" : "DRAM"} · node ${n.id}${n.cpus && n.cpus.length ? "" : " (no CPUs)"}`,
+          `${XB.bytes(used)}${cache} / ${XB.bytes(n.total_bytes)}`, 100 * used / Math.max(1, n.total_bytes), n.kind === "pmem" ? "pmem" : "");
+      }));
     if (!nodes.some(n => n.kind === "pmem")) pools.appendChild(el("p", { class: "hint" }, "The 512 GB of Optane PMem isn't online as memory yet (homelab Phase 1)."));
     body.replaceChildren(box, stats, pools);
-    draw("pm", d, [["In use", "--series-2", "mem_used"]], { floor: 0, ...byteScale(m.total_bytes),
-      area: true, fmt: XB.bytes, tickFmt: byteTick });
-    return { title: "Memory", sub: `${XB.bytes(m.total_bytes)} usable` };
+    draw("pm", d, lines, { floor: 0, ...byteScale(m.total_bytes), area: true, fmt: XB.bytes, tickFmt: byteTick });
+    return { title: "Memory", sub: split ? `${XB.bytes(m.total_bytes)} usable: ${XB.bytes(m.dram_total_bytes)} DRAM + ${XB.bytes(m.pmem_total_bytes)} Optane`
+      : `${XB.bytes(m.total_bytes)} usable` };
   }
 
   function viewDisk(s, d, body, dev) {

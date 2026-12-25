@@ -95,13 +95,15 @@ def socket_loads(host):
 
 
 def host_series(host):
-    """{series name: number} for the Performance graphs: total CPU, memory used,
-    and each disk and network interface ("disk.nvme1n1.r", "net.eno2np1.tx")."""
+    """{series name: number} for the Performance graphs: total CPU, memory used
+    (all of it, then the DRAM and Optane parts), and each disk and network interface ("disk.nvme1n1.r", "net.eno2np1.tx")."""
     if not isinstance(host, dict):
         return {}
     cpu, mem = host.get("cpu"), host.get("memory")
     out = {"cpu": _num(cpu.get("total_pct")) if isinstance(cpu, dict) else None,
-           "mem_used": _num(mem.get("used_bytes")) if isinstance(mem, dict) else None}
+           "mem_used": _num(mem.get("used_bytes")) if isinstance(mem, dict) else None,
+           "mem_dram": _num(mem.get("dram_used_bytes")) if isinstance(mem, dict) else None,
+           "mem_pmem": _num(mem.get("pmem_used_bytes")) if isinstance(mem, dict) else None}
     devices = (("disk", host.get("disks"), "name", (("r", "read_bps"), ("w", "write_bps"), ("busy", "busy_pct"))),
                ("net", host.get("net"), "iface", (("rx", "rx_bps"), ("tx", "tx_bps"))))
     for prefix, items, name_key, fields in devices:

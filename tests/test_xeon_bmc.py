@@ -464,7 +464,7 @@ class HistoryTests(unittest.TestCase):
 
 FULL_HOST = {
     "cpu": {"total_pct": 55.5, "sockets": [{"id": 0, "pct": 50.0}, {"id": 1, "pct": 61.0}]},
-    "memory": {"used_bytes": 1000, "total_bytes": 4000},
+    "memory": {"used_bytes": 1000, "total_bytes": 4000, "dram_used_bytes": 700, "pmem_used_bytes": 300},
     "disks": [{"name": "nvme1n1", "read_bps": 10.0, "write_bps": 20.0, "busy_pct": 5.0},
               {"name": "../../etc", "read_bps": 1.0, "write_bps": 1.0, "busy_pct": 1.0}],
     "net": [{"iface": "eno2np1", "rx_bps": 300.0, "tx_bps": 400.0}, {"iface": 7, "rx_bps": 1, "tx_bps": 1}],
@@ -481,6 +481,7 @@ class HostSeriesTests(unittest.TestCase):
         got = bmc_common.host_series(FULL_HOST)
         self.assertEqual(got["cpu"], 55.5)
         self.assertEqual(got["mem_used"], 1000.0)
+        self.assertEqual((got["mem_dram"], got["mem_pmem"]), (700.0, 300.0))
         self.assertEqual(got["disk.nvme1n1.r"], 10.0)
         self.assertEqual(got["disk.nvme1n1.busy"], 5.0)
         self.assertEqual(got["net.eno2np1.tx"], 400.0)

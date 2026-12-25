@@ -248,7 +248,9 @@ class TopologyTests(unittest.TestCase):
         write(root, "devices/system/node/node1/cpulist", "4-7\n")
         write(root, "devices/system/node/node1/meminfo", "Node 1 MemTotal: 1000 kB\nNode 1 MemFree: 1000 kB\n")
         write(root, "devices/system/node/node2/cpulist", "\n")
-        write(root, "devices/system/node/node2/meminfo", "Node 2 MemTotal: 4000 kB\nNode 2 MemUsed: 1000 kB\n")
+        write(root, "devices/system/node/node2/meminfo", "Node 2 MemTotal: 4000 kB\nNode 2 MemUsed: 1000 kB\n"
+                                                         "Node 2 FilePages: 700 kB\nNode 2 Shmem: 100 kB\n"
+                                                         "Node 2 SReclaimable: 0 kB\n")
 
     def test_sockets_and_numa(self):
         stat_a = "".join(f"cpu{c} 0 0 0 100 0 0 0 0\n" for c in range(8))
@@ -269,7 +271,20 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual([(n["id"], n["kind"]) for n in nodes], [(0, "dram"), (1, "dram"), (2, "pmem")])
         self.assertEqual(nodes[0]["used_bytes"], 600 * 1024)
         self.assertEqual(nodes[2]["used_bytes"], 1000 * 1024)
+        self.assertEqual(nodes[2]["inuse_bytes"], 400 * 1024)  # 700 cache, of which 100 is shmem
+        self.assertEqual(nodes[2]["cache_bytes"], 600 * 1024)
+        self.assertEqual(nodes[0]["inuse_bytes"], 600 * 1024)  # no cache fields: all of it
         self.assertEqual(nodes[2]["cpus"], [])
+
+    def test_tiers_split_used_memory(self):
+        nodes = [{"kind": "dram", "total_bytes": 64, "inuse_bytes": 30},
+                 {"kind": "pmem", "total_bytes": 512, "inuse_bytes": 16}]
+        t = xa.tiers(52, nodes)
+        self.assertEqual((t["dram_total_bytes"], t["pmem_total_bytes"]), (64, 512))
+        self.assertEqual((t["dram_used_bytes"], t["pmem_used_bytes"]), (36, 16))
+        self.assertEqual(xa.tiers(10, nodes)["pmem_used_bytes"], 10)  # never more than the total in use
+        self.assertEqual(xa.tiers(52, nodes[:1]), dict.fromkeys(t))  # no Optane online: no split
+        self.assertEqual(xa.tiers(52, []), dict.fromkeys(t))
 
     def test_missing_sysfs_falls_back_to_one_socket(self):
         with tempfile.TemporaryDirectory() as root:
@@ -342,7 +357,9 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(set(d), KEYS)
         self.assertEqual(set(d["cpu"]), {"total_pct", "per_cpu_pct", "sockets", "model"})
         self.assertEqual(set(d["memory"]), {"total_bytes", "used_bytes", "available_bytes", "cached_bytes",
-                                            "swap_total_bytes", "swap_used_bytes", "nodes"})
+                                            "swap_total_bytes", "swap_used_bytes", "nodes",
+                                            "dram_total_bytes", "dram_used_bytes",
+                                            "pmem_total_bytes", "pmem_used_bytes"})
         self.assertGreater(len(d["cpu"]["per_cpu_pct"]), 0)
         self.assertGreater(d["memory"]["total_bytes"], 0)
         self.assertEqual(len(d["load"]), 3)

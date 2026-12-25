@@ -11,7 +11,7 @@ window.XB = window.XB || {};
 
   const socketOf = (s, i) => (s.host && s.host.cpu ? [...s.host.cpu.sockets].sort((a, b) => a.id - b.id) : [])[i];
   const nodeFor = (s, i, kind) => (((s.host || {}).memory || {}).nodes || []).filter(n => n.kind === kind).sort((a, b) => a.id - b.id)[i];
-  const nodeLine = (n) => n ? `${XB.bytes(n.used_bytes)} of ${XB.bytes(n.total_bytes)} used` : null;
+  const nodeLine = (n) => n ? `${XB.bytes(n.inuse_bytes ?? n.used_bytes)} of ${XB.bytes(n.total_bytes)} in use` : null;
   const fansBy = (s) => Object.fromEntries((s.fans || []).map(f => [f.name, f]));
 
   function head(out, kind, title, sentence) {

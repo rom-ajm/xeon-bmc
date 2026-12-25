@@ -133,6 +133,7 @@
       <button type="button" data-view="services" data-admin>Services</button>
       <button type="button" data-view="updates" data-admin>Updates</button>
       <button type="button" data-view="logs" data-admin>Logs</button>
+      <button type="button" data-view="router" data-admin>Router</button>
       <button type="button" data-view="cockpit" data-admin>Cockpit</button>
     </div>
     <div class="grid sys-health" id="sys-health">
@@ -188,7 +189,7 @@
   <div class="dlg-head"><h2 id="confirm-title">Confirm</h2></div>
   <div class="dlg-body">
     <p id="confirm-text"></p>
-    <label id="confirm-type-wrap" class="hidden">Type <b class="mono">xeon</b> to confirm
+    <label id="confirm-type-wrap" class="hidden">Type <b class="mono" id="confirm-word">xeon</b> to confirm
       <input class="confirm-input" id="confirm-input" autocomplete="off" spellcheck="false"></label>
   </div>
   <div class="dlg-actions">

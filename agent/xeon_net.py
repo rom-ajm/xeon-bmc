@@ -30,6 +30,7 @@ DNS_TIMEOUT = 2.0
 MAX_DEVICES = 30
 MAX_TS_BYTES = 4 << 20
 LINK_COUNTERS = ("rx_errors", "tx_errors", "rx_dropped", "tx_dropped")
+DNS_EVERY = 600  # DNS lookups go through the router's AdGuard and show in its stats: not every 30 s
 DROP_WINDOW = 86400  # link drops are counted over the last day (since boot says little after a month)
 
 
@@ -279,6 +280,7 @@ class NetChecker:
         self.lock = threading.Lock()
         self.result = None
         self.carrier = deque()  # (monotonic time, iface, carrier_changes) over DROP_WINDOW
+        self.dns_at, self.dns_key, self.dns = None, None, []  # last DNS round: when, for which servers
 
     def latest(self):
         with self.lock:
@@ -305,17 +307,28 @@ class NetChecker:
                     break
         ts = self._try("tailscale", lambda: tailscale_summary(self.ts_fn()))
         out["tailscale"] = ts
-        if gw:
-            out["dns"].append(self._try("router dns", lambda: self.dns_fn(gw, "Router")))
-        if ts and ts["state"] == "Running":
-            out["dns"].append(self._try("tailscale dns", lambda: self.dns_fn(TS_DNS, "Tailscale")))
-        out["dns"] = [d for d in out["dns"] if d]
+        out["dns"] = self._dns(gw, ts and ts["state"] == "Running")
         out["link"] = self._try("link", lambda: link(iface, self.sys_root))
         if out["link"]:
             self._count_drops(out["link"])
         with self.lock:
             self.result = out
         return out
+
+    def _dns(self, gw, ts_running, now=None):
+        """Every DNS_EVERY seconds, or every run while something failed (or the servers changed)."""
+        now = time.monotonic() if now is None else now
+        key = (gw, bool(ts_running))
+        healthy = self.dns and all(d["ok"] and d["adblock"] is not False for d in self.dns)
+        if self.dns_at is not None and key == self.dns_key and healthy and now - self.dns_at < DNS_EVERY:
+            return self.dns
+        out = []
+        if gw:
+            out.append(self._try("router dns", lambda: self.dns_fn(gw, "Router")))
+        if ts_running:
+            out.append(self._try("tailscale dns", lambda: self.dns_fn(TS_DNS, "Tailscale")))
+        self.dns, self.dns_at, self.dns_key = [d for d in out if d], now, key
+        return self.dns
 
     def _count_drops(self, lk, now=None):
         """Adds drops_24h (link went down this often in the window) and window_s (how much

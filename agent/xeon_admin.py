@@ -27,6 +27,10 @@ the header X-Xeon-Admin: 1, which forces a CORS preflight.
                               one BMC power action, which the browser hands to the Jetson
   GET  /api/grant?action=     the Jetson redeems that pass (X-Xeon-Grant): valid once, then gone
   POST /api/favorite          {"unit": "x.service", "on": true}: pin a service to the top
+  GET  /api/router            the GL.iNet router: status, devices, Wi-Fi (no passwords), AdGuard,
+                              Tailscale (the helper signs in; this user can't read the password)
+  GET  /api/router/firmware   is newer router firmware out
+  POST /api/router            needs X-Xeon-Unlock. {"action": one of xeon_router.CHANGES, ...}
   POST /api/action            needs X-Xeon-Unlock. {"action": "unit", "verb": "restart" |
                               "start" | "stop" | "enable" | "disable", "unit": "x.service"} or
                               {"action": "refresh" | "upgrade" | "full-upgrade" | "reboot" | "poweroff"}
@@ -59,6 +63,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import xeon_admin_helper as policy  # noqa: E402  (the helper's rules, to show the right buttons)
+import xeon_router  # noqa: E402  (only its action list and limits; the helper does the talking)
 import xeon_unlock  # noqa: E402
 from xeon_locks import LOCAL_HOSTS, host_allowed, normalize_origin, peer_uid, unix_server  # noqa: E402
 
@@ -69,6 +74,11 @@ APT_STAMPS = ("/var/lib/apt/periodic/update-success-stamp", "/var/lib/apt/period
               "/var/lib/apt/lists")
 MAX_BODY = 4096  # a password, JSON-escaped, fits
 UPDATES_CACHE_S = 60
+ROUTER_CACHE_S = 8
+FIRMWARE_CACHE_S = 600
+ROUTER_KEYS = {"action": str, "mac": str, "allowed": bool, "name": str, "iface": str, "enabled": bool,
+               "ssid": str, "key": str, "list": str, "domain": str, "on": bool, "url": str, "setting": str}
+ROUTER_LOGGED = ("action", "mac", "iface", "list", "domain", "setting", "allowed", "enabled", "on")
 SERVICES_CACHE_S = 3  # overview and the services list both want it every few seconds
 ACTION_COOLDOWN_S = 2
 LOG_LIMIT_MAX = 1000
@@ -298,6 +308,39 @@ class Favorites:
         return True, f"{unit} {'pinned to the top' if on else 'unpinned'}"
 
 
+def dev_router():
+    """--dev: a made-up router so the page can be tried without one."""
+    dev = lambda mac, name, ip, iface, online, allowed=True, protected=False, rx=0, tx=0: {  # noqa: E731
+        "mac": mac, "name": name, "vendor_name": "", "ip": ip, "online": online, "iface": iface, "class": "",
+        "rx_bps": rx, "tx_bps": tx, "total_rx": 4 << 30, "total_tx": 1 << 30, "allowed": allowed,
+        "protected": protected, "seen": True}
+    return {"checked": round(time.time()),
+            "system": {"model": "GL.iNet GL-BE3600", "hostname": "GL-BE3600", "firmware": "4.10.3",
+                       "firmware_date": "2026-11-24 17:10:15", "uptime_s": 2617886, "cpu_temp_c": 74,
+                       "memory_total": 930201600, "memory_free": 184635392, "load": [1.0, 1.0, 1.0],
+                       "lan_ip": "192.168.137.1", "fan_rpm": 1270,
+                       "wan": {"up": True, "ip": "192.168.0.20/24", "gateway": "192.168.0.1", "protocol": "dhcp"},
+                       "services": {"adguard": True, "tailscale": True}},
+            "devices": {"mode": "white", "devices": [
+                dev("02:00:00:00:00:10", "xeon", "192.168.137.10", "cable", True, protected=True, rx=24000, tx=102000),
+                dev("02:00:00:00:00:19", "laptop", "192.168.137.219", "5G", True, rx=180000, tx=40000),
+                dev("02:00:00:00:00:26", "phone", "192.168.137.226", "5G", False),
+                dev("02:00:00:00:00:27", "console", "192.168.137.227", "5G", False),
+                dev("02:00:00:00:00:40", "", "192.168.137.240", "2.4G", True, allowed=False)]},
+            "wifi": {"ifaces": [
+                {"name": "wifi2g", "band": "2G", "ssid": "HOME-WIFI", "kind": "main", "enabled": True, "init": True, "hidden": False, "encryption": "psk2"},
+                {"name": "wifi5g", "band": "5G", "ssid": "HOME-WIFI", "kind": "main", "enabled": True, "init": True, "hidden": False, "encryption": "psk2"},
+                {"name": "guest2g", "band": "2G", "ssid": "HOME-WIFI-Guest", "kind": "guest", "enabled": False, "init": False, "hidden": False, "encryption": "psk2"},
+                {"name": "guest5g", "band": "5G", "ssid": "HOME-WIFI-Guest", "kind": "guest", "enabled": False, "init": False, "hidden": False, "encryption": "psk2"}]},
+            "adguard": {"enabled": True, "dns_enabled": True, "queries": 27248, "blocked": 5741,
+                        "top_blocked": [["api.segment.io", 4312], ["pagead2.googlesyndication.com", 74]],
+                        "block": ["ads.example.com"], "allow": ["s.youtube.com"], "other_rules": 0,
+                        "filters": [{"name": "AdGuard DNS filter", "url": "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt", "enabled": True, "rules": 209271},
+                                    {"name": "AdAway Default Blocklist", "url": "https://adaway.org/hosts.txt", "enabled": False, "rules": 0}]},
+            "tailscale": {"enabled": True, "lan_enabled": True, "run_exit_node": True, "wan_enabled": False,
+                          "lan_ip": "192.168.137.0/24", "login": "dev@example", "ip": "100.98.134.27", "status": 3}}
+
+
 # --------------------------------------------------------------------------
 # The admin model: cached reads, serialized actions, the unlock
 # --------------------------------------------------------------------------
@@ -309,6 +352,8 @@ class Admin:
         self._unlock_lock = threading.Lock()  # one password check at a time
         self._updates = None  # (time, packages, kept)
         self._services = None  # (time, list)
+        self._router = None  # (time, answer)
+        self._firmware = None
         self._last_action = 0.0
         self._dev_job = None
         self.favorites = Favorites(state_dir)
@@ -446,6 +491,61 @@ class Admin:
         finally:
             self._lock.release()
 
+    # ---------- the router ----------
+    def router(self):
+        with self._cache_lock:
+            cached = self._router
+        if cached and time.time() - cached[0] < ROUTER_CACHE_S:
+            return cached[1]
+        r = {"ok": True, "router": dev_router()} if self.dev else self._helper(["router-read"])
+        answer = ({"ok": True, **r["router"]} if r.get("ok") and isinstance(r.get("router"), dict)
+                  else {"ok": False, "message": str(r.get("message") or "no answer"), "cert_changed": r.get("cert_changed") is True})
+        with self._cache_lock:
+            self._router = (time.time(), answer)
+        return answer
+
+    def router_firmware(self, fresh=False):
+        cached = self._firmware
+        if cached and not fresh and time.time() - cached[0] < FIRMWARE_CACHE_S:
+            return cached[1]
+        r = ({"ok": True, "firmware": {"ok": True, "current": "4.10.3", "available": None, "notes": ""}} if self.dev
+             else self._helper(["router-firmware"]))
+        answer = r["firmware"] if r.get("ok") and isinstance(r.get("firmware"), dict) else {
+            "ok": False, "message": str(r.get("message") or "no answer")}
+        self._firmware = (time.time(), answer)
+        return answer
+
+    def router_act(self, body):
+        """Check the request's shape, then hand it to the helper on stdin. -> (ok, message, extra)."""
+        if not isinstance(body, dict) or body.get("action") not in xeon_router.CHANGES:
+            return False, "unknown router action", {}
+        clean = {}
+        for k, v in body.items():
+            if k not in ROUTER_KEYS or not isinstance(v, ROUTER_KEYS[k]) or (isinstance(v, str) and len(v) > 300):
+                return False, f"bad field: {k[:20]}", {}
+            clean[k] = v
+        if not self._lock.acquire(blocking=False):
+            return False, "another action is still running", {}
+        try:
+            wait = self._last_action + ACTION_COOLDOWN_S - time.time()
+            if wait > 0:
+                return False, f"wait {int(wait) + 1} s between actions", {}
+            self._last_action = time.time()
+            if self.dev:
+                result = {"ok": True, "message": f"(dev) would ask the router to {clean['action']}"}
+                if clean["action"] == "wifi_key":
+                    result["key"] = "dev-password"
+            else:
+                result = self._helper(["router"], stdin=json.dumps(clean).encode())
+            with self._cache_lock:
+                self._router = None
+            if clean["action"] == "firmware_upgrade":
+                self._firmware = None
+            return bool(result.get("ok")), str(result.get("message", "")), {
+                k: v for k, v in result.items() if k in ("key", "locked", "cert_changed")}
+        finally:
+            self._lock.release()
+
     def _helper(self, args, stdin=b""):
         try:
             r = subprocess.run([SUDO, "-n", HELPER, *args], input=stdin, capture_output=True, timeout=120,
@@ -566,6 +666,10 @@ def make_handler(admin, cfg):
                         lines = "\n".join(reversed(lines.splitlines()))
                     entries, cursor = parse_journal(lines)
                     self._send(200, {"entries": entries, "cursor": cursor})
+                elif url.path == "/api/router":
+                    self._send(200, admin.router())
+                elif url.path == "/api/router/firmware":
+                    self._send(200, admin.router_firmware(fresh=(parse_qs(url.query).get("fresh") or [""])[0] == "1"))
                 elif url.path == "/api/job":
                     self._send(200, {"job": admin.job()})
                 elif url.path == "/api/unlocked":
@@ -608,7 +712,7 @@ def make_handler(admin, cfg):
             if not self._gate() or not self._marked():
                 return
             path = urlsplit(self.path).path
-            if path not in ("/api/action", "/api/unlock", "/api/lock", "/api/favorite", "/api/grant"):
+            if path not in ("/api/action", "/api/unlock", "/api/lock", "/api/favorite", "/api/grant", "/api/router"):
                 self._send(404, {"ok": False, "message": "not found"})
                 return
             body = self._body()
@@ -635,6 +739,18 @@ def make_handler(admin, cfg):
                     return
                 grant, ttl = admin.grants.issue(self.login, action)
                 self._send(200, {"ok": True, "grant": grant, "expires_in": ttl})
+            elif path == "/api/router":
+                ok, message, extra = admin.router_act(body)
+                # Never the Wi-Fi name or password, and never the password the router sends back.
+                what = " ".join(f"{k}={str(body.get(k))[:60]}" for k in ROUTER_LOGGED if k in body)
+                body.clear()
+                print(f"admin: {who} asked the router for {what or '?'} -> {'ok' if ok else 'refused/failed'}: "
+                      f"{message[:200]}", flush=True)
+                if extra.get("locked"):
+                    admin.tokens.revoke(self.headers.get("X-Xeon-Unlock"))
+                    self._send(401, {"ok": False, "locked": True, "message": "Locked: enter your password"})
+                    return
+                self._send(200 if ok else 409, {"ok": ok, "message": message, **extra})
             else:
                 ok, message, extra = admin.act(body)
                 what = " ".join(str(body.get(k)) for k in ("action", "verb", "unit") if body.get(k))

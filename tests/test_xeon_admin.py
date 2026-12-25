@@ -628,6 +628,20 @@ class Http(unittest.TestCase):
                                      json.dumps(obj).encode())
         return code, json.loads(body)
 
+    def test_router_changes_need_the_password_and_never_log_secrets(self):
+        body = {"action": "wifi_set", "iface": "wifi5g", "ssid": "SECRET-NAME", "key": "secret-wifi-pw"}
+        code, answer = self.post("/api/router", body)
+        self.assertEqual((code, answer["locked"]), (401, True))
+        token = self.post("/api/unlock", {"password": "dev"})[1]["token"]
+        code, answer = self.post("/api/router", body, **{"X-Xeon-Unlock": token})
+        self.assertEqual((code, answer["ok"]), (200, True))
+        log = self.log.getvalue()
+        self.assertIn("iface=wifi5g", log)
+        self.assertNotIn("SECRET-NAME", log)
+        self.assertNotIn("secret-wifi-pw", log)
+        code, _, payload = self.request("GET", "/api/router", self.good())
+        self.assertEqual((code, json.loads(payload)["ok"]), (200, True))
+
     def test_changes_need_the_password(self):
         restart = {"action": "unit", "verb": "restart", "unit": "cron.service"}
         code, answer = self.post("/api/action", restart)

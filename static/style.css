@@ -459,6 +459,26 @@ a.sys-link b::after { content: " ↗"; color: var(--text-muted); font-weight: 50
 .sys-boot-btn { border: 0; background: transparent; padding: 2px 0; text-align: left; cursor: pointer; color: var(--text-secondary);
   font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .sys-boot-btn:hover { color: var(--text-primary); }
+/* router */
+.rt-tiles { margin-bottom: 6px; }
+.rt-sec { margin-top: 18px; }
+.rt-sec .sys-note { margin-bottom: 6px; }
+.sys-row.rt-dev { grid-template-columns: auto minmax(0, 1fr) minmax(90px, auto) auto; }
+.sys-row.rt-dev.blocked { background: color-mix(in srgb, var(--warning) 6%, transparent); }
+.sys-row.rt-wifi { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sys-row.rt-wifi.off, .sys-row.rt-wifi.off b { color: var(--text-muted); }
+.sys-row.rt-ts { grid-template-columns: minmax(0, 1fr) 70px auto; }
+.rt-ts .sys-name-text > .muted { white-space: normal; }
+.rt-form { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.rt-input { min-width: 0; width: 220px; max-width: 100%; }
+.rt-key { user-select: all; overflow-wrap: anywhere; white-space: normal; }
+.rt-head { display: flex; gap: 10px; align-items: center; margin: 4px 0 10px; }
+.rt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.rt-rules, .rt-top, .rt-lists { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; min-width: 0; }
+.rt-top, .rt-lists { margin-top: 14px; }
+.rt-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid var(--grid); }
+.rt-rule > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-rules .rt-form { margin-top: 6px; }
 .sys-held { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 4px; border-top: 1px solid var(--grid); font-size: 12.5px; }
 .sys-follow[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
 .sys-row.log.fresh { animation: fresh 2.5s ease-out; }
@@ -576,6 +596,11 @@ table.procs tbody tr:hover td { background: var(--surface-2); }
   .sys-row.pkg .sys-ver, .sys-row.pkg .sys-origin { grid-column: 1 / -1; }
   .sys-row.log { grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 10px; }
   .sys-row.log .sys-msg { grid-column: 1 / -1; }
+  .sys-row.rt-dev { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sys-row.rt-dev .sys-actions, .sys-row.rt-wifi .sys-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .sys-row.rt-ts { grid-template-columns: minmax(0, 1fr) auto; }
+  .sys-row.rt-ts > .btn { grid-column: 1 / -1; justify-self: start; }
+  .rt-input { width: 100%; }
 
   .grid { gap: 12px; }
   .card { padding: 14px; }

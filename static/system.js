@@ -8,7 +8,7 @@
 "use strict";
 (function (XB) {
   const { $, el, setText } = XB;
-  const VIEWS = ["health", "services", "updates", "logs", "cockpit"];
+  const VIEWS = ["health", "services", "updates", "logs", "router", "cockpit"];
   const POLL_MS = 5000, JOB_POLL_MS = 2000, FOLLOW_MS = 3000, LOG_LIMIT = 300, PROBE_MS = 3000;
   // Cockpit pages worth jumping to (path under the Cockpit address).
   const COCKPIT_PAGES = [
@@ -37,6 +37,7 @@
   let svcFilter = "all", logQuery = { priority: "warning", since: "24h", unit: "", grep: "" };
   let timer = null, followTimer = null, following = false, loading = false, again = false, shownSig = "", tilesSig = "";
   let token = null, tokenUntil = 0, unlockUser = "", synced = false;
+  let router = null, firmware = null, rtEditing = null, rtShown = "", rtKeys = {};
 
   /* ---------- talking to the xeon ---------- */
   /** -> { status, data }. Throws only when the xeon can't be reached at all. */
@@ -77,6 +78,7 @@
         favorites = r.favorites || [];
       }
       if (view === "updates") updates = await api("/api/updates");
+      if (view === "router") router = await api("/api/router");
       setStatus(overview.dev ? "Connected (dev: changes are simulated)" : "Connected to the xeon", "live");
     } catch (e) {
       setStatus(`Can't reach the xeon's admin service (${e.message}). On the xeon: systemctl status xeon-admin`, "bad");
@@ -432,6 +434,257 @@
       ? "Nothing yet. New lines show up here as they arrive." : "Nothing matches. Try a longer time or a lower level."));
   }
 
+  /* ---------- router (the GL.iNet; the xeon's root helper signs in, every change needs the unlock) ---------- */
+  const RT_KIND = { main: "Wi-Fi", guest: "Guest Wi-Fi", iot: "Smart home Wi-Fi" };
+  const TS_ROWS = [
+    ["enabled", "Tailscale on the router",
+      "Your devices use the router as their DNS server over Tailscale, so turning this off also stops ad blocking away from home, and the home network can't be reached remotely."],
+    ["lan_enabled", "Share the home network", "Tailnet devices can reach 192.168.137.x (the BMC, the xeon) from anywhere."],
+    ["run_exit_node", "Offer as an exit node", "Devices can send all their internet traffic out through home."],
+    ["wan_enabled", "Reach the upstream network", "Tailnet devices can reach the apartment router's network (192.168.0.x)."],
+  ];
+  async function routerAct(body, confirm) {
+    if (confirm && !(await XB.confirm(confirm))) return null;
+    const why = "Router changes need your password.";
+    try {
+      if (!unlockedFor() && !(await unlock(why))) return null;
+      let r = await post("/api/router", body);
+      if (r.status === 401 && r.data.locked) {
+        setToken(null);
+        if (!(await unlock(why))) return null;
+        r = await post("/api/router", body);
+      }
+      if (r.data.message || !r.data.ok) XB.toast(r.data.message || `HTTP ${r.status}`, !r.data.ok);
+      if (r.data.ok) { rtShown = ""; setTimeout(refresh, 900); }
+      return r.data;
+    } catch (e) {
+      XB.toast("Request failed: " + e.message, true);
+      return null;
+    }
+  }
+  async function checkFirmware(fresh) {
+    try { firmware = await api("/api/router/firmware" + (fresh ? "?fresh=1" : "")); } catch (e) { firmware = { ok: false, message: e.message }; }
+    rtShown = "";
+    renderRouter();
+    if (fresh) XB.toast(firmware.ok ? (firmware.available ? `Firmware ${firmware.available} is out` : "The router's firmware is up to date")
+      : firmware.message, !firmware.ok);
+  }
+  function buildRouter(body) {
+    const restart = el("button", { type: "button", class: "btn danger-soft" }, "Restart router");
+    restart.addEventListener("click", () => routerAct({ action: "reboot" }, {
+      title: "Restart the router", ok: "Restart", danger: true, typeWord: "router",
+      text: "Every device at home loses the network for about 2 minutes, and so does this dashboard. It comes back by itself." }));
+    body.append(el("div", { class: "sys-toolbar" }, el("h2", {}, "Router"), el("span", { class: "muted", id: "sys-rt-sum" }),
+      el("span", { class: "spacer" }), restart), el("div", { id: "sys-router" }, el("p", { class: "muted" }, "Loading…")));
+    if (!firmware) checkFirmware(false);
+  }
+  const rtBtn = (label, onClick, cls, disabled) => {
+    const b = el("button", { type: "button", class: "btn sys-btn" + (cls ? " " + cls : ""), disabled: disabled ? "" : null }, label);
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  function section(title, note, ...kids) {
+    return el("div", { class: "rt-sec" }, el("div", { class: "sub-h" }, title), note ? el("p", { class: "muted sys-note" }, note) : null, ...kids);
+  }
+  const broken = (part) => !part || part.error;
+  const errLine = (part) => el("p", { class: "muted" }, `Couldn't read this from the router: ${(part && part.error) || "no answer"}`);
+  function editing(id) { rtEditing = id; rtShown = ""; renderRouter(true); }
+  function inlineForm(fields, save, saveLabel) {
+    const inputs = fields.map(f => {
+      const i = el("input", { class: "sys-search rt-input", type: f.type || "text", value: f.value ?? "", placeholder: f.placeholder || "",
+        autocomplete: f.type === "password" ? "new-password" : "off", spellcheck: "false", "aria-label": f.label, maxlength: f.max || null });
+      return i;
+    });
+    const go = rtBtn(saveLabel || "Save", async () => {
+      const ok = await save(...inputs.map(i => i.value));
+      if (ok) { rtEditing = null; rtShown = ""; renderRouter(true); }
+    }, "primary");
+    const cancel = rtBtn("Cancel", () => { rtEditing = null; rtShown = ""; renderRouter(true); }, "ghost");
+    inputs.forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go.click(); if (e.key === "Escape") cancel.click(); }));
+    setTimeout(() => inputs[0] && inputs[0].focus(), 0);
+    return el("span", { class: "rt-form" }, ...inputs, go, cancel);
+  }
+
+  function rtTiles() {
+    const sys = router.system || {}, dev = router.devices || {}, ag = router.adguard || {}, wan = sys.wan || {};
+    const tiles = [];
+    if (!broken(sys)) {
+      const used = sys.memory_total ? 100 * (1 - sys.memory_free / sys.memory_total) : null;
+      tiles.push(tile("Internet", wan.up ? "Connected" : "Down", wan.ip ? `WAN ${wan.ip} via ${wan.gateway}` : "no WAN address", wan.up ? null : "critical"),
+        tile("Router", sys.cpu_temp_c != null ? XB.temp(sys.cpu_temp_c) : "—",
+          [sys.fan_rpm != null ? `fan ${sys.fan_rpm} RPM` : null, used != null ? `memory ${XB.pct(used)}` : null].filter(Boolean).join(" · ")));
+    }
+    const fw = firmware;
+    tiles.push(tile("Firmware", fw && fw.ok && fw.available ? `${fw.available} out` : sys.firmware || (fw && fw.current) || "—",
+      !fw ? "checking…" : !fw.ok ? "couldn't check" : fw.available ? "click to install" : "up to date · click to check again",
+      fw && fw.available ? "warning" : null, () => (fw && fw.available ? installFirmware() : checkFirmware(true))));
+    if (!broken(dev)) {
+      const on = dev.devices.filter(x => x.online).length, blocked = dev.devices.filter(x => x.seen && !x.allowed).length;
+      tiles.push(tile("Devices", `${on} online`, blocked ? `${blocked} blocked` : `${dev.devices.length} known`, blocked ? "warning" : null));
+    }
+    if (!broken(ag)) tiles.push(tile("Ad blocking", ag.enabled ? "On" : "Off",
+      ag.queries ? `${XB.pct(100 * ag.blocked / ag.queries)} of ${ag.queries.toLocaleString()} lookups blocked (24 h)` : "AdGuard Home",
+      ag.enabled ? null : "warning"));
+    return el("div", { class: "sys-tiles rt-tiles" }, ...tiles);
+  }
+  function installFirmware() {
+    const fw = firmware;
+    routerAct({ action: "firmware_upgrade" }, { title: `Install router firmware ${fw.available}`, ok: "Install", danger: true, typeWord: "router",
+      text: `The router downloads ${fw.available} (it has ${fw.current}), keeps its settings, and restarts. `
+        + "The network is down for a few minutes, and so is this dashboard." + (fw.notes ? `\n\n${fw.notes.slice(0, 600)}` : "") })
+      .then(r => { if (r && r.ok) firmware = null; });
+  }
+
+  function deviceRow(x) {
+    const id = "name:" + x.mac, name = x.name || (x.seen ? "Unnamed device" : "Allowed, not seen yet");
+    const where = [x.ip, x.iface === "cable" ? "cable" : x.iface ? `Wi-Fi ${x.iface}` : null, x.mac].filter(Boolean).join(" · ");
+    const nameCell = rtEditing === id
+      ? inlineForm([{ label: "Name", value: x.name, max: 32 }], async (v) => {
+        const r = await routerAct({ action: "device_name", mac: x.mac, name: v.trim() });
+        return r && r.ok;
+      })
+      : el("span", { class: "sys-name-text" }, el("b", {}, name), el("span", { class: "muted mono" }, where));
+    const traffic = x.online && (x.rx_bps || x.tx_bps) ? `↓ ${XB.rate(x.rx_bps)} ↑ ${XB.rate(x.tx_bps)}`
+      : x.total_rx != null ? `${XB.bytes((x.total_rx || 0) + (x.total_tx || 0))} total` : "";
+    const actions = el("span", { class: "sys-actions" });
+    if (x.seen && rtEditing !== id) actions.append(rtBtn("Rename", () => editing(id), "ghost"));
+    if (x.allowed) {
+      actions.append(rtBtn(x.protected ? "Can't block" : "Block", () => routerAct({ action: "device_access", mac: x.mac, allowed: false }, {
+        title: `Block ${x.name || x.mac}`, ok: "Block", danger: true,
+        text: "It loses internet access until you allow it again here." }), "danger-soft", x.protected));
+    } else {
+      actions.append(rtBtn("Allow", () => routerAct({ action: "device_access", mac: x.mac, allowed: true }, {
+        title: `Allow ${x.name || x.mac}`, ok: "Allow", text: "It gets internet access right away." }), "primary"));
+    }
+    return el("div", { class: "sys-row rt-dev" + (x.allowed ? "" : " blocked") },
+      el("span", { class: "dot" + (x.online ? " live" : "") }), nameCell,
+      x.allowed ? el("span", { class: "muted" }, traffic) : XB.statusPill("warning", "Blocked"), actions);
+  }
+  function rtDevices() {
+    const d = router.devices;
+    if (broken(d)) return section("Devices", null, errLine(d));
+    const note = d.mode === "white" ? "The allow list is on: only devices marked allowed get internet, so a new device starts blocked."
+      : d.mode === "black" ? "The block list is on: every device gets internet unless it's blocked here."
+      : "Access control is off on the router.";
+    return section("Devices", note, el("div", { class: "sys-list" }, ...d.devices.map(deviceRow)));
+  }
+
+  function wifiRow(w) {
+    const id = "wifi:" + w.name, label = `${RT_KIND[w.kind] || "Wi-Fi"} · ${w.band.replace(/G$/, " GHz").replace(/^2 /, "2.4 ")}`;
+    const key = rtKeys[w.name];
+    const info = rtEditing === id
+      ? inlineForm([{ label: "Network name", value: w.ssid, max: 32 }, { label: "New password", type: "password", max: 63,
+        placeholder: w.init ? "New password (blank keeps it)" : "Password (8 or more)" }], async (ssid, pw) => {
+        const body = { action: "wifi_set", iface: w.name, ssid: ssid.trim() };
+        if (pw) body.key = pw;
+        const r = await routerAct(body, { title: `Change ${w.ssid || label}`, ok: "Save", danger: true,
+          text: pw ? "Every device on this network disconnects and needs the new password. If you're on it now, this page drops too."
+            : "Devices on this network reconnect. If you're on it now, this page may drop for a moment." });
+        return r && r.ok;
+      })
+      : el("span", { class: "sys-name-text" }, el("b", {}, w.ssid || "(not set up)"),
+        el("span", { class: "muted" }, label + (w.hidden ? " · hidden" : "") + (key ? " · password: " : "")),
+        key ? el("span", { class: "mono rt-key" }, key) : null);
+    const actions = el("span", { class: "sys-actions" });
+    if (rtEditing !== id) {
+      actions.append(rtBtn("Change", () => editing(id), "ghost"));
+      if (w.init && w.encryption !== "none") actions.append(rtBtn(key ? "Hide" : "Password", async () => {
+        if (key) { delete rtKeys[w.name]; rtShown = ""; renderRouter(true); return; }
+        const r = await routerAct({ action: "wifi_key", iface: w.name });
+        if (r && r.ok) {
+          rtKeys[w.name] = r.key || "(none)";
+          rtShown = "";
+          renderRouter(true);
+          setTimeout(() => { delete rtKeys[w.name]; rtShown = ""; renderRouter(); }, 60000);  // don't leave it on screen
+        }
+      }, "ghost"));
+      actions.append(w.enabled
+        ? rtBtn("Turn off", () => routerAct({ action: "wifi_enable", iface: w.name, enabled: false }, {
+          title: `Turn off ${w.ssid || label}`, ok: "Turn off", danger: true,
+          text: "Devices on it disconnect. If you're on this Wi-Fi now, you lose this page until you switch to another network." }), "danger-soft")
+        : rtBtn("Turn on", () => routerAct({ action: "wifi_enable", iface: w.name, enabled: true }), "", !w.init));
+    }
+    return el("div", { class: "sys-row rt-wifi" + (w.enabled ? "" : " off") },
+      el("span", { class: "dot" + (w.enabled ? " live" : "") }), info, actions);
+  }
+  function rtWifi() {
+    const w = router.wifi;
+    if (broken(w)) return section("Wi-Fi", null, errLine(w));
+    return section("Wi-Fi", "Passwords never come to this page unless you ask for one, and then only for a minute.",
+      el("div", { class: "sys-list" }, ...w.ifaces.map(wifiRow)));
+  }
+
+  function ruleList(kind, domains) {
+    const title = kind === "block" ? "Always block" : "Never block";
+    const input = el("input", { class: "sys-search rt-input", placeholder: kind === "block" ? "ads.example.com" : "site-that-breaks.com",
+      autocomplete: "off", spellcheck: "false", "aria-label": `${title}: add a domain`, maxlength: 253 });
+    const add = rtBtn("Add", async () => {
+      const domain = input.value.trim().toLowerCase();
+      if (!domain) return;
+      const r = await routerAct({ action: "adguard_rule", list: kind, domain, on: true });
+      if (r && r.ok) input.value = "";
+    });
+    input.addEventListener("keydown", e => { if (e.key === "Enter") add.click(); });
+    input.addEventListener("focus", () => { rtEditing = "rule:" + kind; });
+    input.addEventListener("blur", () => { if (!input.value) { rtEditing = null; } });
+    return el("div", { class: "rt-rules" }, el("b", {}, title),
+      ...domains.map(dmn => el("div", { class: "rt-rule" }, el("span", { class: "mono" }, dmn),
+        rtBtn("Remove", () => routerAct({ action: "adguard_rule", list: kind, domain: dmn, on: false }), "ghost"))),
+      domains.length ? null : el("span", { class: "muted" }, "None"),
+      el("span", { class: "rt-form" }, input, add));
+  }
+  function rtAdguard() {
+    const a = router.adguard;
+    if (broken(a)) return section("Ad blocking", null, errLine(a));
+    const toggle = a.enabled
+      ? rtBtn("Turn off", () => routerAct({ action: "adguard_enable", enabled: false }, { title: "Turn off ad blocking", ok: "Turn off", danger: true,
+        text: "Every device at home and on Tailscale stops having ads and trackers blocked until you turn it back on." }), "danger-soft")
+      : rtBtn("Turn on", () => routerAct({ action: "adguard_enable", enabled: true }), "primary");
+    const top = a.top_blocked.length ? el("div", { class: "rt-top" }, el("b", {}, "Blocked most (24 h)"),
+      ...a.top_blocked.map(([dmn, n]) => el("div", { class: "rt-rule" }, el("span", { class: "mono" }, dmn),
+        el("span", { class: "muted" }, n.toLocaleString()),
+        rtBtn("Never block", () => routerAct({ action: "adguard_rule", list: "allow", domain: dmn, on: true }, {
+          title: `Never block ${dmn}`, ok: "Allow it", text: "Use this when a site or app breaks because of ad blocking." }), "ghost")))) : null;
+    const lists = el("div", { class: "rt-lists" }, el("b", {}, "Block lists"), ...a.filters.map(f => el("div", { class: "rt-rule" },
+      el("span", {}, f.name || f.url), el("span", { class: "muted" }, f.enabled ? `${(f.rules || 0).toLocaleString()} rules` : "off"),
+      rtBtn(f.enabled ? "Turn off" : "Turn on", () => routerAct({ action: "adguard_filter", url: f.url, enabled: !f.enabled }), "ghost"))));
+    return section("Ad blocking", `AdGuard Home on the router${a.other_rules ? ` · ${a.other_rules} other custom rules (edit in AdGuard itself)` : ""}.`,
+      el("div", { class: "rt-head" }, XB.statusPill(a.enabled ? "good" : "warning", a.enabled ? "On" : "Off"), toggle),
+      el("div", { class: "rt-grid" }, ruleList("block", a.block), ruleList("allow", a.allow)), top, lists);
+  }
+  function rtTailscale() {
+    const t = router.tailscale;
+    if (broken(t)) return section("Tailscale on the router", null, errLine(t));
+    const rows = TS_ROWS.filter(([k]) => k === "enabled" || t.enabled).map(([k, label, help]) => {
+      const on = t[k], warn = k === "enabled" || k === "lan_enabled";
+      return el("div", { class: "sys-row rt-ts" }, el("span", { class: "sys-name-text" }, el("b", {}, label), el("span", { class: "muted" }, help)),
+        XB.statusPill(on ? "good" : "neutral", on ? "On" : "Off"),
+        rtBtn(on ? "Turn off" : "Turn on", () => routerAct({ action: "tailscale_set", setting: k, on: !on }, on && warn ? {
+          title: `Turn off: ${label}`, ok: "Turn off", danger: true, text: help } : null), on && warn ? "danger-soft" : ""));
+    });
+    return section("Tailscale on the router", t.login ? `Signed in as ${t.login}${t.ip ? ` · ${t.ip}` : ""}${t.lan_ip ? ` · home network ${t.lan_ip}` : ""}.` : null,
+      el("div", { class: "sys-list" }, ...rows));
+  }
+  function renderRouter(force) {
+    const box = $("sys-router");
+    if (!box || !router) return;
+    const sig = JSON.stringify([router, firmware, rtKeys, rtEditing]);
+    if (!force && (sig === rtShown || (rtEditing && document.activeElement && box.contains(document.activeElement)))) return;
+    rtShown = sig;
+    if (!router.ok) {
+      setText($("sys-rt-sum"), "");
+      const kids = [el("p", { class: "muted" }, `Can't read the router: ${router.message}`)];
+      if (router.cert_changed) kids.push(rtBtn("Trust the router's new certificate", () => routerAct({ action: "pin" }, {
+        title: "Trust the router's new certificate", ok: "Trust it", danger: true,
+        text: "Only do this if you just updated or reset the router. Otherwise something on the network may be pretending to be it." }), "primary"));
+      box.replaceChildren(...kids);
+      return;
+    }
+    const sys = router.system || {};
+    setText($("sys-rt-sum"), sys.model ? `${sys.model} · ${sys.lan_ip} · up ${XB.duration(sys.uptime_s || 0)}` : "");
+    box.replaceChildren(rtTiles(), rtDevices(), rtWifi(), rtAdguard(), rtTailscale());
+  }
+
   /* ---------- cockpit ---------- */
   function buildCockpit(body) {
     const root = cockpitBase;
@@ -458,7 +711,9 @@
     const body = $("sys-view");
     body.replaceChildren();
     if (v === "health") { XB.rerender(); refresh(); return; }
-    ({ services: buildServices, updates: buildUpdates, logs: buildLogs, cockpit: buildCockpit })[v](body);
+    if (v !== "router") rtEditing = null;
+    rtShown = "";
+    ({ services: buildServices, updates: buildUpdates, logs: buildLogs, router: buildRouter, cockpit: buildCockpit })[v](body);
     render();
     if (v === "logs") loadLogs();
     else refresh();
@@ -468,6 +723,7 @@
     renderLock();
     if (view === "services") renderServices();
     if (view === "updates") renderUpdates();
+    if (view === "router") renderRouter();
   }
 
   /* ---------- clean OS restart / shutdown (also offered in the power menu) ---------- */

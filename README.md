@@ -25,7 +25,7 @@ agent, and shows:
   with how long it lasted, and the board sensors), then, when the xeon's admin API is
   installed: services (restart, stop, start, start at boot or not, their logs, favorites pinned
   to the top), updates (check, install, full upgrade, watch the output), the system journal
-  (with a live follow mode), and links into Cockpit. The power menu gains a clean
+  (with a live follow mode), the router, and links into Cockpit. The power menu gains a clean
   Restart OS / Shut down OS. Changes ask for your password, like sudo
   (see [docs/system-tab.md](docs/system-tab.md))
 - **Alerts**: notifications to the installed app on your phone or laptop when the xeon turns
@@ -141,9 +141,10 @@ onlined as system RAM), disk and network throughput, filesystem usage, and the t
 processes by CPU. It reads `/proc` and `/sys` every 2 seconds (standard library only) and
 serves the latest snapshot as JSON. Every 30 seconds `agent/xeon_net.py` also checks the
 network: 4 pings each to the router (the default gateway) and to 1.1.1.1 (9.9.9.9 if that
-fails), a DNS lookup of example.com and two ad domains through the router and through
-Tailscale's resolver (100.100.100.100), the link counters, and Tailscale's own status over its
-local socket. None of it needs a login, so it can't see the router's own pages.
+fails), the link counters, and Tailscale's own status over its local socket. Every 10 minutes
+(every 30 seconds while one fails) it looks up example.com and two ad domains through the
+router and through Tailscale's resolver (100.100.100.100); not more often, because those
+lookups show up in AdGuard's stats. None of it needs a login.
 
 ```bash
 python3 agent/xeon_agent.py            # then: curl http://127.0.0.1:8766/api/host
@@ -186,6 +187,29 @@ kernel reports the connecting user), the dashboard's Origin, your Tailscale logi
 allowed Host, plus CORS. Reading needs nothing more; every change needs your
 password first (one unlock lasts 15 minutes from its last use, like sudo). Install on the
 xeon, then re-run the Jetson installer:
+
+### Router (GL.iNet Slate 7)
+
+The System tab's Router section runs the home router from anywhere on the tailnet: connected
+devices (allow or block their internet on the router's allow list, rename them), Wi-Fi (each
+network on or off, change its name or password, show its password), AdGuard Home (on or off,
+"always block" and "never block" domains, block lists, the most blocked domains), the
+router's Tailscale settings (on, sharing the home network, exit node, upstream network),
+firmware updates and a restart.
+
+- Only the root helper talks to the router (`agent/xeon_router.py`, installed root-only in
+  `/usr/local/lib/xeon-admin`). It signs in with the router's admin password from
+  `/etc/xeon-admin/router-password` (root, 0600), which the installer asks for; the web
+  service can't read it.
+- Reading needs no unlock; every change does, like the rest of the tab. Restart and firmware
+  updates also need typing "router".
+- The page never gets a Wi-Fi password unless you ask for one (after the unlock), and then
+  shows it for a minute. Wi-Fi names and passwords are never logged.
+- It refuses to block the xeon itself or the device the router is managed from, so it can't
+  cut off the dashboard.
+- The router's self-signed certificate is pinned on first use
+  (`/etc/xeon-admin/router-cert-sha256`). If it changes (a reset), the page says so and offers
+  to trust the new one, after the unlock.
 
 ```bash
 cd ~/xeon-bmc && sudo ./deploy/install-xeon-admin.sh     # on the xeon (ends with self-checks)

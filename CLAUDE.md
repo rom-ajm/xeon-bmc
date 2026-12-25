@@ -18,9 +18,10 @@ workstation. Python standard library + one `ipmitool` binary, plain JS, no build
 - `agent/xeon_agent.py`: read-only task-manager agent that runs ON the xeon (reads /proc and
   /sys), serves `/api/host` on 127.0.0.1:8766, published with `tailscale serve`.
   `agent/xeon_net.py` adds `netcheck` every 30 s (Performance > Internet): pings to the
-  gateway and 1.1.1.1/9.9.9.9 (unprivileged ICMP socket), DNS and ad-block lookups through
-  the gateway and 100.100.100.100, link counters, Tailscale LocalAPI status. No logins: the
-  router's admin API is not used. The unit's `IPAddressAllow` lists exactly what it reaches.
+  gateway and 1.1.1.1/9.9.9.9 (unprivileged ICMP socket), link counters, Tailscale LocalAPI
+  status, and every 10 min (30 s while failing) DNS and ad-block lookups through the gateway
+  and 100.100.100.100 (they count in AdGuard's stats, so not more often). No logins. The
+  unit's `IPAddressAllow` lists exactly what it reaches.
 - `agent/xeon_admin.py`: admin API for the System tab, runs ON the xeon as the system user
   `xeon-admin` (`xeon-admin.service`, Unix socket `/run/xeon-admin/admin.sock`, `tailscale
   serve --https=8768`). Reads services/updates/journal unprivileged; every change goes through
@@ -29,6 +30,13 @@ workstation. Python standard library + one `ipmitool` binary, plain JS, no build
   cross-origin (CORS); `--admin-url` / `--cockpit-url` on the dashboard. Every change needs the
   unlock (`POST /api/unlock`, password checked by the helper's `checkpw`). Favorites live in
   `/var/lib/xeon-admin`. Design and open questions: `docs/system-tab.md`.
+- `agent/xeon_router.py`: the GL.iNet Slate 7 (firmware 4.x) for the System tab's Router view
+  (Rom asked on 2026-12-25: devices, Wi-Fi, AdGuard rules, Tailscale settings, restart,
+  firmware). Used only by the helper (`router-read`, `router-firmware`, `router` with JSON
+  on stdin), imported from root-only `/usr/local/lib/xeon-admin`. API: JSON-RPC `/rpc`
+  (challenge, login with `openssl passwd` on stdin, `call [sid, module, method, params]`) and
+  AdGuard at `/control/...` with cookie `Admin-Token=sid`. The calls were read from the
+  router's own web app (`/views/gl-sdk4-ui-*.common.js`). `GET/POST /api/router` on the admin API.
 - `agent/xeon_unlock.py`: the sudo-like unlock for the admin API:
   `unix_chkpwd` (password on stdin), in-memory tokens (15 min from last use, bound to the
   Tailscale login), 5 wrong passwords per 10 minutes.
@@ -104,6 +112,13 @@ defensively in `norm_snooping`).
   text to a shell. Logs and service data go into the DOM as text only. Every change is
   logged with the Tailscale login; never log journal contents. Boot on/off follows the same
   rules (NEVER_STOP units can't be disabled); full upgrade always runs with `--no-remove`.
+- **Router (Rom asked on 2026-12-25).** The router password lives only in root-only
+  `/etc/xeon-admin/router-password`; only the helper reads it, never the web service, never
+  argv, never logged. Every change goes through the unlock; restart and firmware also need
+  typing "router". Reads never carry Wi-Fi keys (`wifi_key` is its own unlocked action).
+  Never block the xeon's own MACs or the router's `remote` client. Wi-Fi passwords travel on
+  stdin; never log SSIDs or keys. Keep the certificate pin (TOFU, re-pin only after unlock).
+  Don't add LAN/WAN/DHCP or admin-password changes: they can cut the dashboard off.
 - **Alerts (Rom asked on 2026-10-22: "from the app", not iMessage).** Web Push to the
   installed PWA. Crypto only from python3-cryptography (Ubuntu's package on the Jetson),
   never hand-rolled; keep the RFC 8291 test vector test. Subscription endpoints must stay on

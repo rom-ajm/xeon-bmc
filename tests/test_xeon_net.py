@@ -244,6 +244,21 @@ class CheckerTest(unittest.TestCase):
         self.assertIsNone(out["internet"]["rtt_ms"])
         self.assertEqual(dns_calls, ["192.168.137.1"])
 
+    def test_dns_runs_every_ten_minutes_unless_something_failed(self):
+        c, calls = self.checker(lambda h: None)
+        c._dns("192.168.137.1", True, now=0)
+        c._dns("192.168.137.1", True, now=30)
+        self.assertEqual(len(calls), 2)  # router + Tailscale, once
+        c._dns("192.168.137.1", True, now=xn.DNS_EVERY + 1)
+        self.assertEqual(len(calls), 4)
+        c._dns("192.168.137.1", False, now=xn.DNS_EVERY + 2)  # Tailscale went away: check again now
+        self.assertEqual(len(calls), 5)
+        c.dns_fn = lambda server, label: calls.append(server) or {"server": server, "label": label, "ok": False,
+                                                                   "ms": None, "adblock": None, "error": "no answer"}
+        c._dns("192.168.137.1", False, now=2 * xn.DNS_EVERY + 5)  # the next round finds the failure
+        c._dns("192.168.137.1", False, now=2 * xn.DNS_EVERY + 35)  # failing: every run until it's back
+        self.assertEqual(len(calls), 7)
+
     def test_link_drops_over_the_last_day(self):
         c, _ = self.checker(lambda h: None)
         lk = lambda cc, iface="eno1np0": {"iface": iface, "carrier_changes": cc}

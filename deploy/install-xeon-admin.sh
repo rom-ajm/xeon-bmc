@@ -8,6 +8,8 @@
 #   xeon_admin_helper.py to /opt/xeon-bmc
 # - installs the root helper as /usr/local/sbin/xeon-admin-helper (root:root 0755) and ONE
 #   sudo rule, checked with visudo first: xeon-admin may run that helper, nothing else
+# - installs xeon_router.py (the router's API) to /usr/local/lib/xeon-admin for the helper, and
+#   offers to store the router's admin password in /etc/xeon-admin/router-password (root, 0600)
 # - writes /etc/xeon-admin/config: Tailscale name, dashboard origin, your Tailscale login
 # - writes /etc/xeon-admin/unlock-user: the account whose password unlocks changes (you, the
 #   account that ran sudo; UNLOCK_USER=<name> to pick another)
@@ -23,6 +25,7 @@ TS_HTTPS_PORT="${TS_HTTPS_PORT:-8768}"
 APP_DIR=/opt/xeon-bmc
 CONF_DIR=/etc/xeon-admin
 HELPER=/usr/local/sbin/xeon-admin-helper
+LIB_DIR=/usr/local/lib/xeon-admin  # root's only: the helper imports xeon_router.py from here
 SUDOERS=/etc/sudoers.d/xeon-admin
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -35,7 +38,8 @@ if [ "${1:-}" = "--uninstall" ]; then
   tailscale serve --https="$TS_HTTPS_PORT" off 2>/dev/null || true
   systemctl disable --now xeon-admin.service 2>/dev/null || true
   rm -f /etc/systemd/system/xeon-admin.service "$SUDOERS" "$HELPER" "$APP_DIR/xeon_admin.py" "$APP_DIR/xeon_admin_helper.py" \
-    "$APP_DIR/xeon_locks.py" "$APP_DIR/xeon_unlock.py"
+    "$APP_DIR/xeon_locks.py" "$APP_DIR/xeon_unlock.py" "$APP_DIR/xeon_router.py"
+  rm -rf "$LIB_DIR"
   rm -rf "$CONF_DIR" /run/xeon-admin-helper
   systemctl daemon-reload
   echo "Removed. Left in place: the xeon-admin user (userdel xeon-admin) and favorites in"
@@ -50,7 +54,7 @@ if [ -z "$TS_NAME" ]; then
   echo "Could not read this machine's Tailscale name. Is Tailscale up?" >&2
   exit 1
 fi
-ALLOW_ORIGIN="${ALLOW_ORIGIN:-https://rom-jetson.${TS_NAME#*.}:8443}"
+ALLOW_ORIGIN="${ALLOW_ORIGIN:-https://$TS_NAME:8444}"  # the dashboard runs on the xeon itself
 ALLOW_USER="${ALLOW_USER:-$(printf '%s' "$TS_JSON" | python3 -c \
   'import sys, json; d = json.load(sys.stdin); print(d["User"][str(d["Self"]["UserID"])]["LoginName"])' 2>/dev/null)}" || true
 if [ -z "$ALLOW_USER" ]; then
@@ -79,8 +83,10 @@ echo "==> Installing the service to $APP_DIR and the root helper to $HELPER"
 install -d -o root -g root -m 755 "$APP_DIR"
 chown root:root "$APP_DIR" && chmod go-w "$APP_DIR"
 install -o root -g root -m 644 "$SRC_DIR/agent/xeon_admin.py" "$SRC_DIR/agent/xeon_locks.py" \
-  "$SRC_DIR/agent/xeon_unlock.py" "$SRC_DIR/agent/xeon_admin_helper.py" "$APP_DIR/"
+  "$SRC_DIR/agent/xeon_unlock.py" "$SRC_DIR/agent/xeon_admin_helper.py" "$SRC_DIR/agent/xeon_router.py" "$APP_DIR/"
 install -o root -g root -m 755 "$SRC_DIR/agent/xeon_admin_helper.py" "$HELPER"
+install -d -o root -g root -m 755 "$LIB_DIR"
+install -o root -g root -m 644 "$SRC_DIR/agent/xeon_router.py" "$LIB_DIR/"
 
 echo "==> sudo rule: xeon-admin may run $HELPER only"
 tmp="$(mktemp)"
@@ -108,6 +114,17 @@ chmod 644 "$CONF_DIR/unlock-user"
 echo "    page allowed: $ALLOW_ORIGIN"
 echo "    Tailscale login allowed: $ALLOW_USER"
 echo "    changes unlock with the password of: $UNLOCK_USER"
+# The router's admin password: read here (never argv), kept root-only, read only by the helper.
+if [ ! -s "$CONF_DIR/router-password" ] && [ -t 0 ]; then
+  IFS= read -r -s -p "The router's admin password, for the Router section (Enter to skip): " rpw || rpw=""
+  echo
+  if [ -n "$rpw" ]; then
+    (umask 077 && printf '%s\n' "$rpw" > "$CONF_DIR/router-password")
+    chown root:root "$CONF_DIR/router-password"
+    chmod 600 "$CONF_DIR/router-password"
+  fi
+  unset rpw
+fi
 
 echo "==> Installing and starting xeon-admin.service"
 install -m 644 "$SRC_DIR/deploy/xeon-admin.service" /etc/systemd/system/xeon-admin.service
@@ -162,5 +179,10 @@ if [ -t 0 ]; then
     "$HELPER" lock >/dev/null 2>&1 || true  # that test shouldn't leave the helper unlocked
   fi
   unset pw
+fi
+if [ -s "$CONF_DIR/router-password" ]; then
+  echo "  the router -> $(sudo -u xeon-admin sudo -n "$HELPER" router-read 2>/dev/null | python3 -c \
+    'import sys, json; d = json.loads(sys.stdin.read() or "{}"); r = d.get("router") or {}
+print(("ok: " + str((r.get("system") or {}).get("model") or "?")) if d.get("ok") else d.get("message", "?"))' 2>/dev/null || echo "?")"
 fi
 echo "Open the dashboard's System tab: $ALLOW_ORIGIN/#system"

@@ -178,13 +178,16 @@
   }
 
   /* ---------- confirm + run a control ---------- */
-  function openConfirm({ title, text, ok = "Run", danger = false, typeXeon = false }) {
+  let confirmWord = null;  // what has to be typed to enable OK, if anything
+  function openConfirm({ title, text, ok = "Run", danger = false, typeXeon = false, typeWord = null }) {
+    confirmWord = typeWord || (typeXeon ? "xeon" : null);
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = text;
-    $("confirm-type-wrap").classList.toggle("hidden", !typeXeon);
+    $("confirm-type-wrap").classList.toggle("hidden", !confirmWord);
+    $("confirm-word").textContent = confirmWord || "";
     $("confirm-input").value = "";
     $("confirm-ok").textContent = ok;
-    $("confirm-ok").disabled = typeXeon;
+    $("confirm-ok").disabled = !!confirmWord;
     $("confirm-ok").className = "btn " + (danger ? "danger" : "primary");
     $("confirm").showModal();
   }
@@ -418,7 +421,7 @@
     document.querySelectorAll("[data-range]").forEach(b => b.addEventListener("click", () => { setPrefs({ range: b.dataset.range }); XB.perfRangeChanged(); }));
     $("proc-search").addEventListener("input", () => { if (last) XB.renderProcesses(withDemoHost(last)); });
     $("proc-group").addEventListener("change", (e) => setPrefs({ procGroup: e.target.checked }));
-    $("confirm-input").addEventListener("input", (e) => { $("confirm-ok").disabled = e.target.value.trim().toLowerCase() !== "xeon"; });
+    $("confirm-input").addEventListener("input", (e) => { $("confirm-ok").disabled = e.target.value.trim().toLowerCase() !== confirmWord; });
     $("confirm-cancel").addEventListener("click", () => { cancelPending(); $("confirm").close(); });
     $("confirm").addEventListener("close", cancelPending);  // Escape, or closed any other way
     $("confirm-ok").addEventListener("click", runPending);

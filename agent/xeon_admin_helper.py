@@ -21,8 +21,20 @@ Actions (one JSON line on stdout: {"ok": bool, "message": str, ...}):
                                     (the user named in /etc/xeon-admin/unlock-user; at most 5
                                     wrong ones per 10 minutes, counted here, across restarts)
     lock                            forget the unlock now
+    router-read                     the router's status, devices, Wi-Fi, AdGuard and Tailscale
+                                    settings (no Wi-Fi passwords); needs no unlock
+    router-firmware                 is newer router firmware out? needs no unlock
+    router                          one router change, as JSON on stdin (xeon_router.CHANGES:
+                                    allow or block a device, rename it, Wi-Fi on/off, name and
+                                    password, show a Wi-Fi password, AdGuard on/off, rules and
+                                    lists, Tailscale settings, restart, firmware, trust a new
+                                    certificate). Wi-Fi passwords travel on stdin, never argv
 
-Every change (unit, refresh, upgrade, full-upgrade, reboot, poweroff) also needs a right
+The router code is xeon_router.py in /usr/local/lib/xeon-admin, imported only if that file
+and folder are root's and nobody else can write them. It signs in to the router with the
+password in root-only /etc/xeon-admin/router-password, which the web service can't read.
+
+Every change (unit, refresh, upgrade, full-upgrade, reboot, poweroff, router) also needs a right
 password in the last 15 minutes, recorded here by checkpw and renewed by each change. The web
 service asks for the password too; this makes it hold even if that service is taken over.
 
@@ -50,7 +62,9 @@ MAX_PASSWORD_BYTES = 512
 FAIL_LIMIT, FAIL_WINDOW_S = 5, 600
 UNLOCK_S = 15 * 60
 UNLOCK_MAX_S = 12 * 3600  # however often it's used, a fresh password at least this often
-CHANGES = frozenset({"unit", "refresh", "upgrade", "full-upgrade", "reboot", "poweroff"})
+CHANGES = frozenset({"unit", "refresh", "upgrade", "full-upgrade", "reboot", "poweroff", "router"})
+ROUTER_LIB = "/usr/local/lib/xeon-admin"
+MAX_ROUTER_BODY = 8192
 HELPER = "/usr/local/sbin/xeon-admin-helper"
 JOBS_DIR = "/run/xeon-admin-jobs"
 JOB_PREFIX = "xeon-admin-job-"
@@ -353,6 +367,60 @@ def check_password(stdin):
     return reply(True, "password accepted")
 
 
+# --------------------------------------------------------------------------
+# The router (the GL.iNet's own API; see xeon_router.py)
+# --------------------------------------------------------------------------
+def router_lib(lib_dir=ROUTER_LIB):
+    """xeon_router, from a folder only root can change (python3 -I puts nothing else on the path)."""
+    try:
+        import xeon_router  # tests and the admin API's own copy, when it's already importable
+        return xeon_router
+    except ImportError:
+        pass
+    for path in (lib_dir, os.path.join(lib_dir, "xeon_router.py")):
+        st = os.stat(path)
+        if st.st_uid != 0 or st.st_mode & 0o022:
+            raise RuntimeError(f"{path} must be root's and not writable by others")
+    sys.path.insert(0, lib_dir)
+    import xeon_router
+    return xeon_router
+
+
+def router_client(lib):
+    transport = lib.HttpsTransport(lib.router_host())
+    password = lambda: (lib.read_file(lib.PASSWORD_FILE) or "").rstrip("\n")  # noqa: E731
+    return lib.Client(transport, password, sid_path=os.path.join(state_dir(), "router-sid")), transport
+
+
+def router_action(kind, stdin=None):
+    try:
+        lib = router_lib()
+    except (OSError, RuntimeError, ImportError) as e:
+        return reply(False, f"router support isn't installed ({e})")
+    try:
+        client, transport = router_client(lib)
+        if kind == "read":
+            return reply(True, "", router=lib.read_summary(client, lib.own_macs()))
+        if kind == "firmware":
+            return reply(True, "", firmware=lib.firmware(client))
+        raw = stdin.read(MAX_ROUTER_BODY + 1)
+        if len(raw) > MAX_ROUTER_BODY:
+            return reply(False, "request too big")
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            return reply(False, "expected a JSON object")
+        result = lib.change(client, body, lib.own_macs(), transport)
+        return reply(bool(result.get("ok")), str(result.get("message", "")),
+                     **{k: v for k, v in result.items() if k == "key"})
+    except lib.CertChanged as e:
+        return reply(False, f"{e}. If you just updated or reset the router, trust the new one.", cert_changed=True)
+    except ValueError as e:
+        return reply(False, str(e))
+    except (lib.RouterError, OSError, subprocess.SubprocessError) as e:
+        return reply(False, f"router: {str(e)[:200] or type(e).__name__}")
+
+
 def main(argv):
     if os.geteuid() != 0:
         return reply(False, "must run as root (through sudo)")
@@ -370,6 +438,10 @@ def main(argv):
             return check_password(sys.stdin.buffer)
         case ["lock"]:
             return lock()
+        case ["router-read"]:
+            return router_action("read")
+        case ["router-firmware"]:
+            return router_action("firmware")
     return reply(False, "unknown action")
 
 
@@ -381,6 +453,8 @@ def act(argv):
             return start_job(argv[0])
         case ["reboot"] | ["poweroff"]:
             return power(argv[0])
+        case ["router"]:
+            return router_action("change", sys.stdin)
     return reply(False, "unknown action")
 
 

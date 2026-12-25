@@ -307,6 +307,21 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual(snap["disks"], [])
         self.assertEqual(snap["memory"]["nodes"], [])
         self.assertIsNone(snap["os"])
+        self.assertIsNone(snap["netcheck"])  # checks off
+
+    def test_snapshot_carries_the_latest_network_check(self):
+        class Net:
+            def latest(self):
+                return {"checked_at": 1.0}
+        with tempfile.TemporaryDirectory() as root:
+            with mock.patch.object(xa, "SYS", root), mock.patch.object(xa, "PROC", root), \
+                    mock.patch.object(xa, "ETC", root):
+                snap = xa.Sampler(Net()).sample()
+        self.assertEqual(snap["netcheck"], {"checked_at": 1.0})
+
+    def test_net_interval_must_be_off_or_sane(self):
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            xa.main(["--net-interval", "2"])
 
 
 class HostHeaderTests(unittest.TestCase):
@@ -324,7 +339,7 @@ class HostHeaderTests(unittest.TestCase):
 
 
 KEYS = {"ts", "hostname", "os", "kernel", "uptime_s", "load", "cpu", "memory", "disks",
-        "filesystems", "net", "procs", "proc_groups", "proc_totals", "gpus"}
+        "filesystems", "net", "procs", "proc_groups", "proc_totals", "gpus", "netcheck"}
 
 
 class ServerTests(unittest.TestCase):

@@ -3,7 +3,7 @@
 #
 #   cd ~/xeon-bmc && sudo ./deploy/install-xeon-agent.sh
 #
-# - copies agent/xeon_agent.py to /opt/xeon-bmc
+# - copies agent/xeon_agent.py and agent/xeon_net.py to /opt/xeon-bmc
 # - writes /etc/xeon-agent/config with this machine's Tailscale name (ALLOW_HOST)
 # - installs and starts the xeon-agent systemd service (127.0.0.1:8766)
 # - publishes it to the tailnet only with `tailscale serve` on HTTPS port 8766
@@ -30,7 +30,7 @@ fi
 
 echo "==> Installing agent to $APP_DIR"
 install -d -m 755 "$APP_DIR"
-install -m 644 "$SRC_DIR/agent/xeon_agent.py" "$APP_DIR/"
+install -m 644 "$SRC_DIR/agent/xeon_agent.py" "$SRC_DIR/agent/xeon_net.py" "$APP_DIR/"
 
 echo "==> Writing $CONF_DIR/config"
 install -d -m 755 "$CONF_DIR"
@@ -58,7 +58,11 @@ m = d["memory"]
 print("%s | %s | CPU %.1f%% on %d CPUs, %d sockets | RAM %.1f/%.1f GiB, %d NUMA nodes | %d procs listed" % (
     d["hostname"], d["os"], d["cpu"]["total_pct"], len(d["cpu"]["per_cpu_pct"]),
     len(d["cpu"]["sockets"]), m["used_bytes"] / 2**30, m["total_bytes"] / 2**30,
-    len(m["nodes"]), len(d["procs"])))'; then
+    len(m["nodes"]), len(d["procs"])))
+n = d.get("netcheck")
+if n:
+    print("router %s ms | internet %s ms | ad blocking %s" % ((n["gateway"] or {}).get("rtt_ms"),
+        (n["internet"] or {}).get("rtt_ms"), [x["adblock"] for x in n["dns"]]))'; then
   :
 else
   echo "Agent did not answer yet; check: journalctl -u xeon-agent -n 50" >&2

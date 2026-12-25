@@ -512,6 +512,13 @@ class HostSeriesTests(unittest.TestCase):
                                               {"iface": "docker0", "rx_bps": 1, "tx_bps": 1}]})
         self.assertFalse([k for k in got if k.startswith("net.")])
 
+    def test_network_check_series(self):
+        import bmc_common
+        got = bmc_common.host_series({"netcheck": {"gateway": {"rtt_ms": 0.4}, "internet": {"rtt_ms": None, "loss_pct": 100.0}}})
+        self.assertEqual(got, {"net_gw_ms": 0.4, "net_inet_loss": 100.0})
+        self.assertEqual(bmc_common.host_series({"netcheck": {"gateway": None, "internet": "x"}}), {})
+        self.assertEqual(bmc_common.host_series({"netcheck": "junk"}), {})
+
     def test_series_count_is_capped(self):
         import bmc_common
         t = bmc_common.SeriesTable(("cpu1",))

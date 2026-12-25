@@ -98,7 +98,9 @@ def demo_loop(state, interval, stop):
                        "disk.nvme1n1.r": 2e6 * load, "disk.nvme1n1.w": 8e6 * load, "disk.nvme1n1.busy": 12 * load,
                        "disk.nvme0n1.r": 0, "disk.nvme0n1.w": 0, "disk.nvme0n1.busy": 0,
                        "net.eno2np1.rx": 1e5 + 1e5 * load, "net.eno2np1.tx": 4e4 * load,
-                       "net.tailscale0.rx": 2e4 * load, "net.tailscale0.tx": 6e4 * load} if os_up else None
+                       "net.tailscale0.rx": 2e4 * load, "net.tailscale0.tx": 6e4 * load,
+                       "net_gw_ms": round(0.4 + 0.2 * random.random(), 2),
+                       "net_inet_ms": round(2.6 + 1.5 * random.random(), 2), "net_inet_loss": 0.0} if os_up else None
         state.push_history(round(c1, 1), round(c2, 1), watts,
                            loads=(round(100 * load, 1), round(85 * load, 1)) if os_up else (None, None), extra=demo_series)
         stop.wait(min(interval, 1.0))

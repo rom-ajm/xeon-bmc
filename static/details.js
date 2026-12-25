@@ -41,7 +41,7 @@ window.XB = window.XB || {};
   /* ---------- needs attention ---------- */
   function attention(s) {
     const out = [], T = XB.tempsBy(s), on = (s.system || {}).power === "On";
-    const add = (level, text, target) => out.push({ level, text, target });
+    const add = (level, text, target, perfItem) => out.push({ level, text, target, perfItem });
     if (!(s.bmc || {}).reachable && s.mode === "live") add("critical", "The dashboard can't read the BMC.");
     (s.events || []).filter(XB.isOpenAlarm).forEach(e => add(XB.sevKind(e.severity), `${e.message}`, "#health"));
     const cpu = [1, 2].map(n => ({ n, t: T[`CPU${n} Temp`], high: XB.cpuHigh(s, n), sock: socketOf(s, n - 1) }));
@@ -66,6 +66,9 @@ window.XB = window.XB || {};
       if (m && m.used_bytes / Math.max(1, m.total_bytes) * 100 > FULL_PCT) add("warning", `Memory is ${XB.pct(100 * m.used_bytes / m.total_bytes)} full.`, "#performance");
       (host.filesystems || []).filter(f => f.used_bytes / Math.max(1, f.total_bytes) * 100 > FULL_PCT)
         .forEach(f => add("warning", `${f.mount} is ${XB.pct(100 * f.used_bytes / f.total_bytes)} full.`, "#performance"));
+      // Network problems from the agent's checks (Performance > Internet lists all of them).
+      if (host.netcheck && XB.netChecks) XB.netChecks(host.netcheck).filter(([level]) => level !== "good")
+        .forEach(([level, text]) => add(level, text, "#performance", "netcheck"));
     }
     const rank = { critical: 0, warning: 1, info: 2 };
     return out.sort((x, y) => (rank[x.level] ?? 3) - (rank[y.level] ?? 3));
@@ -82,7 +85,10 @@ window.XB = window.XB || {};
       const b = el("button", { type: "button", class: `attn ${it.level}`, "data-fkey": `attn-${i}` },
         XB.pillIcon(it.level === "info" ? "info" : it.level), el("span", {}, it.text));
       const ok = it.target && (it.target.startsWith("#") || XB.board.meta(it.target));
-      if (ok) b.addEventListener("click", () => it.target.startsWith("#") ? XB.setTab(it.target.slice(1)) : XB.board.select(it.target));
+      if (ok) b.addEventListener("click", () => {
+        if (it.perfItem) XB.setPrefs({ perfItem: it.perfItem });
+        if (it.target.startsWith("#")) XB.setTab(it.target.slice(1)); else XB.board.select(it.target);
+      });
       else b.disabled = true;
       out.push(b);
     });

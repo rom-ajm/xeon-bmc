@@ -363,6 +363,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); backdrop-filter: blur(2px); }
 .attn.critical { border-color: color-mix(in srgb, var(--critical) 55%, var(--border)); }
 .attn.warning { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
 .attn.ok { cursor: default; color: var(--text-secondary); }
+.attn.ok.warning, .attn.ok.critical { color: var(--text-primary); }
+.ts-devs { display: grid; gap: 4px; font-size: 13px; }
+.ts-dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 3px 0; }
+.ts-dev .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-dev .os, .ts-dev .st { color: var(--text-secondary); font-size: 12px; }
+.ts-dev .st { min-width: 48px; text-align: right; }
+.ts-dev.off { color: var(--text-muted); }
 .attn:hover:not(:disabled):not(.ok) { border-color: var(--border-strong); }
 .detail-link { display: inline-block; margin-top: 12px; color: var(--series-1); font-size: 13px; }
 

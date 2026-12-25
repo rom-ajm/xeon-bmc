@@ -2,7 +2,7 @@
 # Installed on the xeon by install-xeon-agent.sh. Listens on 127.0.0.1:8766 only;
 # `tailscale serve` puts it on the tailnet over HTTPS (never Funnel).
 [Unit]
-Description=Xeon host agent (read-only /proc and /sys metrics, 127.0.0.1:8766)
+Description=Xeon host agent (read-only /proc and /sys metrics, network checks, 127.0.0.1:8766)
 Wants=network-online.target
 After=network-online.target
 
@@ -15,8 +15,10 @@ Restart=on-failure
 RestartSec=10
 
 # Sandboxing: throwaway user, read-only system, no extra privileges.
-# It only reads world-readable /proc and /sys. ProtectProc and ProcSubset are left
-# at their defaults on purpose: the process list needs other users' /proc/[pid]/stat.
+# It only reads world-readable /proc and /sys, pings with an unprivileged ICMP socket
+# (net.ipv4.ping_group_range) and reads Tailscale's status over its Unix socket.
+# ProtectProc and ProcSubset are left at their defaults on purpose: the process list
+# needs other users' /proc/[pid]/stat.
 DynamicUser=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
@@ -33,9 +35,10 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-# Only loopback traffic (tailscale serve proxies from 127.0.0.1).
+# Loopback (tailscale serve proxies from 127.0.0.1), plus what the network checks reach:
+# the router on the private ranges, two internet hosts to ping and Tailscale's DNS.
 IPAddressDeny=any
-IPAddressAllow=localhost
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 1.1.1.1 9.9.9.9 100.100.100.100
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

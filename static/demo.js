@@ -72,6 +72,15 @@ window.XB = window.XB || {};
         .sort((a, b) => b.cpu_pct - a.cpu_pct),
       proc_totals: { processes: 512, threads: 1893 },
       gpus: [],
+      netcheck: { checked_at: now - 8, interval_s: 30, iface: "eno1np0",
+        gateway: { host: "192.168.137.1", rtt_ms: +(0.4 + Math.random() * 0.2).toFixed(2), jitter_ms: 0.05, loss_pct: 0 },
+        internet: { host: "1.1.1.1", rtt_ms: +(2.6 + Math.random() * 1.5).toFixed(2), jitter_ms: 0.3, loss_pct: 0 },
+        dns: [{ server: "192.168.137.1", label: "Router", ok: true, ms: 1.6, adblock: true, error: null },
+          { server: "100.100.100.100", label: "Tailscale", ok: true, ms: 4.1, adblock: true, error: null }],
+        link: { iface: "eno1np0", speed_mbps: 1000, duplex: "full", carrier_changes: 4, drops_24h: 0, window_s: 86400, rx_errors: 0, tx_errors: 0, rx_dropped: 0, tx_dropped: 0 },
+        tailscale: { state: "Running", name: "xeon", online: 3, peers: 4, devices: [
+          { name: "router", os: "linux", online: true, direct: true }, { name: "laptop", os: "windows", online: true, direct: true },
+          { name: "phone", os: "iOS", online: true, direct: false }, { name: "old-laptop", os: "linux", online: false, direct: false }] } },
     };
   };
 
@@ -106,7 +115,8 @@ window.XB = window.XB || {};
         load2: host ? host.cpu.sockets[1].pct : null };
       if (host) {
         Object.assign(sample, { cpu: host.cpu.total_pct, mem_used: host.memory.used_bytes,
-          mem_dram: host.memory.dram_used_bytes, mem_pmem: host.memory.pmem_used_bytes });
+          mem_dram: host.memory.dram_used_bytes, mem_pmem: host.memory.pmem_used_bytes,
+          net_gw_ms: host.netcheck.gateway.rtt_ms, net_inet_ms: host.netcheck.internet.rtt_ms, net_inet_loss: 0 });
         host.disks.forEach(d => Object.assign(sample, { [`disk.${d.name}.r`]: d.read_bps, [`disk.${d.name}.w`]: d.write_bps, [`disk.${d.name}.busy`]: d.busy_pct }));
         host.net.forEach(n => Object.assign(sample, { [`net.${n.iface}.rx`]: n.rx_bps, [`net.${n.iface}.tx`]: n.tx_bps }));
       }

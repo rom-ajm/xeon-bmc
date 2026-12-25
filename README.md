@@ -15,8 +15,11 @@ agent, and shows:
   fans, VRMs, chipset, BMC, ports and the PCIe cards in their real slots (SLOT6 is the top one).
   Click a part for a one-line summary, a chart and the key facts; with nothing selected it lists
   what needs attention
-- **Performance**: a task-manager view. CPU, memory, each disk and each network link on the
-  left with a small graph; the selected one gets full charts (10 min, 1 h or 24 h) and stats
+- **Performance**: a task-manager view. CPU, memory, each disk, the internet and each network
+  link on the left with a small graph; the selected one gets full charts (10 min, 1 h or 24 h)
+  and stats. Internet is a network health check: ping times to the router and the internet,
+  whether DNS works and blocks ads (through the router and through Tailscale), the link speed
+  and drops, and which Tailscale devices are online
 - **Processes**: every process from the host agent, grouped by name, sortable and filterable
 - **System**: Health (the BMC event log, where an alarm and its "cleared" entry show as one row
   with how long it lasted, and the board sensors), then, when the xeon's admin API is
@@ -135,8 +138,12 @@ Windows browser.
 BMC cannot: CPU use per logical CPU and per socket, clock speed, load, memory and swap,
 NUMA nodes (DRAM nodes with CPUs, and Optane PMem nodes without CPUs when the PMem is
 onlined as system RAM), disk and network throughput, filesystem usage, and the top 12
-processes by CPU. It is a single Python file (standard library only) that reads
-`/proc` and `/sys` every 2 seconds and serves the latest snapshot as JSON:
+processes by CPU. It reads `/proc` and `/sys` every 2 seconds (standard library only) and
+serves the latest snapshot as JSON. Every 30 seconds `agent/xeon_net.py` also checks the
+network: 4 pings each to the router (the default gateway) and to 1.1.1.1 (9.9.9.9 if that
+fails), a DNS lookup of example.com and two ad domains through the router and through
+Tailscale's resolver (100.100.100.100), the link counters, and Tailscale's own status over its
+local socket. None of it needs a login, so it can't see the router's own pages.
 
 ```bash
 python3 agent/xeon_agent.py            # then: curl http://127.0.0.1:8766/api/host
@@ -146,6 +153,7 @@ python3 agent/xeon_agent.py            # then: curl http://127.0.0.1:8766/api/ho
 |---|---|
 | `--port` | Local port (default 8766) |
 | `--interval` | Sample interval in seconds (default 2) |
+| `--net-interval` | Seconds between network checks (default 30, `0` turns them off) |
 | `--allow-host` | Extra Host name to accept, e.g. the Tailscale name (repeatable) |
 
 Install on the xeon (copy the repo there first):
@@ -156,12 +164,13 @@ cd ~/xeon-bmc && sudo ./deploy/install-xeon-agent.sh
 
 It copies the agent to `/opt/xeon-bmc`, writes `/etc/xeon-agent/config` with the
 xeon's Tailscale name, starts the sandboxed `xeon-agent` service (systemd
-`DynamicUser`, loopback traffic only), and publishes it with
+`DynamicUser`; its traffic may only reach loopback, the private ranges, 1.1.1.1, 9.9.9.9 and
+100.100.100.100), and publishes it with
 `tailscale serve --https=8766`, so the dashboard reaches it at
 `https://<xeon>.<tailnet>.ts.net:8766/api/host`. Logs: `journalctl -u xeon-agent -f`.
 
-- **Read-only.** It only reads `/proc` and `/sys`. It cannot kill, renice or change
-  anything, and it has no other endpoints.
+- **Read-only.** It only reads `/proc` and `/sys`, pings and looks up names. It cannot kill,
+  renice or change anything, and it has no other endpoints.
 - **Tailnet only.** It listens on `127.0.0.1`, answers only `localhost` or names given
   with `--allow-host`, and is published with `tailscale serve` (never Funnel).
 - Process names and owners are visible to anyone on the tailnet who can reach

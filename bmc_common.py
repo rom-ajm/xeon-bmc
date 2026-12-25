@@ -96,7 +96,8 @@ def socket_loads(host):
 
 def host_series(host):
     """{series name: number} for the Performance graphs: total CPU, memory used
-    (all of it, then the DRAM and Optane parts), and each disk and network interface ("disk.nvme1n1.r", "net.eno2np1.tx")."""
+    (all of it, then the DRAM and Optane parts), router and internet ping times and loss,
+    and each disk and network interface ("disk.nvme1n1.r", "net.eno2np1.tx")."""
     if not isinstance(host, dict):
         return {}
     cpu, mem = host.get("cpu"), host.get("memory")
@@ -104,6 +105,12 @@ def host_series(host):
            "mem_used": _num(mem.get("used_bytes")) if isinstance(mem, dict) else None,
            "mem_dram": _num(mem.get("dram_used_bytes")) if isinstance(mem, dict) else None,
            "mem_pmem": _num(mem.get("pmem_used_bytes")) if isinstance(mem, dict) else None}
+    net = host.get("netcheck") if isinstance(host.get("netcheck"), dict) else {}
+    for key, part in (("net_gw_ms", "gateway"), ("net_inet_ms", "internet")):
+        if isinstance(net.get(part), dict):
+            out[key] = _num(net[part].get("rtt_ms"))
+    if isinstance(net.get("internet"), dict):
+        out["net_inet_loss"] = _num(net["internet"].get("loss_pct"))
     devices = (("disk", host.get("disks"), "name", (("r", "read_bps"), ("w", "write_bps"), ("busy", "busy_pct"))),
                ("net", host.get("net"), "iface", (("rx", "rx_bps"), ("tx", "tx_bps"))))
     for prefix, items, name_key, fields in devices:

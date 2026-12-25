@@ -17,6 +17,10 @@ workstation. Python standard library + one `ipmitool` binary, plain JS, no build
   `agent_client.py` (polls the host agent).
 - `agent/xeon_agent.py`: read-only task-manager agent that runs ON the xeon (reads /proc and
   /sys), serves `/api/host` on 127.0.0.1:8766, published with `tailscale serve`.
+  `agent/xeon_net.py` adds `netcheck` every 30 s (Performance > Internet): pings to the
+  gateway and 1.1.1.1/9.9.9.9 (unprivileged ICMP socket), DNS and ad-block lookups through
+  the gateway and 100.100.100.100, link counters, Tailscale LocalAPI status. No logins: the
+  router's admin API is not used. The unit's `IPAddressAllow` lists exactly what it reaches.
 - `agent/xeon_admin.py`: admin API for the System tab, runs ON the xeon as the system user
   `xeon-admin` (`xeon-admin.service`, Unix socket `/run/xeon-admin/admin.sock`, `tailscale
   serve --https=8768`). Reads services/updates/journal unprivileged; every change goes through

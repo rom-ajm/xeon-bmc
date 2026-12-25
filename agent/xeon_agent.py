@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Xeon host agent: a tiny read-only "task manager" for a Linux workstation.
 
-Reads /proc and /sys (nothing else, never writes) every --interval seconds in a
-background thread and serves the latest snapshot as JSON on
+Reads /proc and /sys (never writes) every --interval seconds in a background thread
+and serves the latest snapshot as JSON on
 
     GET http://127.0.0.1:8766/api/host
 
@@ -10,7 +10,10 @@ Python 3.8+ standard library only. Binds 127.0.0.1 only; publish it to the
 tailnet with `tailscale serve` (never Funnel). Requests whose Host header is not
 local or given with --allow-host get a 403 (blocks DNS rebinding).
 
-  python3 xeon_agent.py [--port 8766] [--interval 2] [--allow-host NAME ...]
+Every --net-interval seconds it also checks the network (xeon_net.py: pings the router
+and the internet, a few DNS lookups, Tailscale's status). Nothing there needs a login.
+
+  python3 xeon_agent.py [--port 8766] [--interval 2] [--net-interval 30] [--allow-host NAME ...]
 """
 
 import argparse
@@ -24,6 +27,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+import xeon_net
 
 # Filesystem roots, module level so tests can point them at a fake tree.
 PROC = "/proc"
@@ -402,7 +407,8 @@ def cpu_rows(procs, p_procs, dt):
 # Sampler: keeps the previous raw counters and builds snapshots from deltas
 # --------------------------------------------------------------------------
 class Sampler:
-    def __init__(self):
+    def __init__(self, net=None):
+        self.net = net  # xeon_net.NetChecker, or None when the network checks are off
         self.prev = None  # (monotonic time, stat, diskstats, netdev, procs)
         self.lock = threading.Lock()
         self.body = b"{}"
@@ -443,6 +449,7 @@ class Sampler:
         snap["proc_groups"] = safe("proc_groups", lambda: self._proc_groups(procs, p_procs, dt), [])
         snap["proc_totals"] = safe("proc_totals", lambda: proc_totals(procs), {"processes": 0, "threads": 0})
         snap["gpus"] = []
+        snap["netcheck"] = self.net.latest() if self.net else None
         body = json.dumps(snap, separators=(",", ":")).encode()
         with self.lock:
             self.body = body
@@ -592,15 +599,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Read-only host metrics agent (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8766, help="local port (default 8766, 0 = any)")
     ap.add_argument("--interval", type=float, default=2.0, help="sample interval in seconds (default 2)")
+    ap.add_argument("--net-interval", type=float, default=30.0,
+                    help="seconds between network checks (default 30, 0 = off)")
     ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
                     help="extra Host name to accept, e.g. the Tailscale name (repeatable)")
     args = ap.parse_args(argv)
     if args.interval < 0.5:
         ap.error("--interval must be at least 0.5")
+    if args.net_interval and args.net_interval < 10:
+        ap.error("--net-interval must be 0 or at least 10")
 
-    sampler = Sampler()
-    sampler.sample()  # prime counters so the first request has data
     stop = threading.Event()
+    net = xeon_net.NetChecker(args.net_interval) if args.net_interval else None
+    if net:
+        threading.Thread(target=net.loop, args=(stop,), daemon=True).start()
+    sampler = Sampler(net)
+    sampler.sample()  # prime counters so the first request has data
     threading.Thread(target=sampler_loop, args=(sampler, args.interval, stop), daemon=True).start()
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port),

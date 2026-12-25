@@ -72,6 +72,7 @@ window.XB = window.XB || {};
     if (!host) return [{ id: "cpu", name: "CPU", kind: "cpu" }];
     const list = [{ id: "cpu", name: "CPU", kind: "cpu" }, { id: "mem", name: "Memory", kind: "mem" }];
     (host.disks || []).forEach(d => list.push({ id: "disk." + d.name, name: "Disk", kind: "disk", dev: d }));
+    if (host.netcheck) list.push({ id: "netcheck", name: "Internet", kind: "netcheck" });
     (host.net || []).filter(n => !NET_HIDE.test(n.iface)).forEach(n => list.push({ id: "net." + n.iface, name: NET_NAMES[n.iface] || n.iface, kind: "net", dev: n }));
     return list;
   }
@@ -91,6 +92,12 @@ window.XB = window.XB || {};
     }
     if (r.kind === "disk") {
       return { sub: diskLabel(r.dev), value: `${XB.pct(r.dev.busy_pct)} busy`, spark: last(`disk.${r.dev.name}.busy`), color: "--good", ceil: 100 };
+    }
+    if (r.kind === "netcheck") {
+      const n = host.netcheck, inet = n.internet || {}, gw = n.gateway || {};
+      return { sub: gw.rtt_ms != null ? `Router ${ms(gw.rtt_ms)}` : "Router not answering",
+        value: inet.rtt_ms != null ? ms(inet.rtt_ms) + (inet.loss_pct > 0 ? ` · ${loss(inet.loss_pct)} lost` : "") : "No internet",
+        spark: last("net_inet_ms"), color: "--series-1", ceil: 20 };
     }
     const rx = last(`net.${r.dev.iface}.rx`), tx = last(`net.${r.dev.iface}.tx`);
     return { sub: r.dev.iface + (r.dev.iface === "eno1np0" ? " · BMC side" : ""), value: [`↓ ${XB.rate(r.dev.rx_bps)}`, `↑ ${XB.rate(r.dev.tx_bps)}`],
@@ -224,6 +231,67 @@ window.XB = window.XB || {};
     return { title: `Disk · ${dev.name}`, sub: [slot && slot.name, dev.model].filter(Boolean).join(" · ") };
   }
 
+  /* Network checks the agent runs every 30 s (agent/xeon_net.py). Each row: [level, text]. */
+  const ms = (v) => v == null ? "—" : `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`;
+  const loss = (v) => `${Math.round(v)}%`;
+  function netChecks(n) {
+    const out = [], gw = n.gateway, inet = n.internet;
+    if (!gw) out.push(["critical", "No default route: the xeon doesn't know its router."]);
+    else if (gw.rtt_ms == null) out.push(["critical", `The router (${gw.host}) doesn't answer.`]);
+    else out.push([gw.loss_pct > 0 ? "warning" : "good", `The router (${gw.host}) answers in ${ms(gw.rtt_ms)}${gw.loss_pct > 0 ? `, ${loss(gw.loss_pct)} of pings lost` : ""}.`]);
+    if (!inet || inet.rtt_ms == null) out.push(["critical", "No internet: 1.1.1.1 and 9.9.9.9 don't answer."]);
+    else out.push([inet.loss_pct >= 25 ? "warning" : "good", `The internet (${inet.host}) answers in ${ms(inet.rtt_ms)}${inet.loss_pct > 0 ? `, ${loss(inet.loss_pct)} of pings lost` : ""}.`]);
+    (n.dns || []).forEach(x => {
+      const who = x.label === "Tailscale" ? "Tailscale DNS (devices with Tailscale on)" : `${x.label} DNS`;
+      out.push(x.ok ? ["good", `${who} answers in ${ms(x.ms)}.`] : ["critical", `${who} doesn't resolve names${x.error ? ` (${x.error})` : ""}.`]);
+      if (x.adblock === true) out.push(["good", `${who} blocks ads.`]);
+      if (x.adblock === false) out.push(["warning", `${who} doesn't block ads.`]);
+    });
+    const l = n.link;
+    if (l && l.speed_mbps != null && l.speed_mbps < 1000) out.push(["warning", `${l.iface} runs at ${l.speed_mbps} Mb/s. Check the cable.`]);
+    if (l && l.drops_24h) out.push(["warning", `${l.iface} lost its link ${l.drops_24h}× in the last ${l.window_s < 86000 ? XB.shortDuration(l.window_s) : "24 h"}. Check the cable and the router.`]);
+    if (l && (l.rx_errors || l.tx_errors)) out.push(["warning", `${l.iface} has ${(l.rx_errors || 0) + (l.tx_errors || 0)} errors since boot. Check the cable.`]);
+    const ts = n.tailscale;
+    if (ts && ts.state !== "Running") out.push(["warning", `Tailscale is ${String(ts.state || "not running").toLowerCase()}.`]);
+    return out;
+  }
+  XB.netChecks = netChecks;
+
+  function viewNetcheck(s, d, body) {
+    const n = s.host.netcheck, inet = n.internet || {}, gw = n.gateway || {}, l = n.link, ts = n.tailscale;
+    const peak = Math.max(5, ...d.get("net_inet_ms").concat(d.get("net_gw_ms")).filter(v => v != null));
+    const ceil = niceCeil(peak), step = niceCeil(ceil / 5);
+    const box = chartBox("pnc", "Ping", [["Internet", "--series-1"], ["Router", "--series-2"]]);
+    const router = (n.dns || []).find(x => x.label === "Router"), ads = (n.dns || []).filter(x => x.adblock != null);
+    const stats = el("div", { class: "stats" },
+      stat("Internet", inet.rtt_ms != null ? ms(inet.rtt_ms) : "down", inet.host ? `${inet.host} · ${loss(inet.loss_pct)} lost` : null),
+      stat("Router", gw.rtt_ms != null ? ms(gw.rtt_ms) : "down", gw.host || "no default route"),
+      stat("DNS", router ? (router.ok ? ms(router.ms) : "failing") : null, router ? `through the router` : null),
+      stat("Ad blocking", ads.length ? (ads.every(x => x.adblock) ? "on" : "off") : null,
+        ads.length ? ads.map(x => `${x.label} ${x.adblock ? "on" : "off"}`).join(" · ") : null),
+      stat("Link", l && l.speed_mbps != null ? (l.speed_mbps >= 1000 ? `${l.speed_mbps / 1000} Gb/s` : `${l.speed_mbps} Mb/s`) : null,
+        l ? [l.duplex && `${l.duplex} duplex`, l.drops_24h != null && (l.drops_24h ? `went down ${l.drops_24h}× in ${l.window_s < 86000 ? XB.shortDuration(l.window_s) : "24 h"}` : "steady")].filter(Boolean).join(" · ") : null),
+      stat("Tailscale", ts ? `${ts.online} of ${ts.peers}` : null, ts ? "devices online" : null));
+    // The tiles above already say what's fine; list only what isn't.
+    const bad = netChecks(n).filter(([level]) => level !== "good");
+    const checks = el("div", {}, el("div", { class: "sub-h" }, "Checks"),
+      ...(bad.length ? bad.map(([level, text]) => el("div", { class: `attn ok ${level}` }, XB.pillIcon(level), el("span", {}, text)))
+        : [el("div", { class: "attn ok" }, XB.pillIcon("good"), el("span", {}, "Router, internet, DNS and ad blocking all check out."))]));
+    const out = [box, stats, checks];
+    if (ts && ts.devices && ts.devices.length) {
+      out.push(el("div", { class: "sub-h" }, "Tailscale devices"));
+      out.push(el("div", { class: "ts-devs" }, ...ts.devices.map(x => el("div", { class: "ts-dev" + (x.online ? "" : " off") },
+        el("span", { class: "dot" + (x.online ? " live" : "") }), el("span", { class: "nm" }, x.name), el("span", { class: "os" }, x.os),
+        el("span", { class: "st" }, !x.online ? "offline" : x.direct ? "direct" : "online")))));
+      out.push(el("p", { class: "hint" }, "Direct means a peer-to-peer link to the xeon right now. Online devices with no traffic to the xeon just show online."));
+    }
+    body.replaceChildren(...out);
+    draw("pnc", d, [["Internet", "--series-1", "net_inet_ms"], ["Router", "--series-2", "net_gw_ms"]],
+      { floor: 0, ceil, step, fmt: ms, tickFmt: (v) => String(v) });
+    const age = Math.max(0, Math.round((s.host.ts || Date.now() / 1000) - n.checked_at));
+    return { title: "Internet", sub: `Checked from the xeon every ${Math.round(n.interval_s || 30)} s · last check ${XB.shortDuration(age)} ago` };
+  }
+
   function viewNet(s, d, body, dev) {
     const k = `net.${dev.iface}`;
     const peak = Math.max(1, ...d.get(k + ".rx").concat(d.get(k + ".tx")).filter(v => v != null));
@@ -243,7 +311,7 @@ window.XB = window.XB || {};
     renderList(s, items, sel);
     const r = items.find(x => x.id === sel), d = rangeData(s), body = $("perf-body");
     const head = r.kind === "cpu" ? viewCpu(s, d, body) : r.kind === "mem" ? viewMem(s, d, body)
-      : r.kind === "disk" ? viewDisk(s, d, body, r.dev) : viewNet(s, d, body, r.dev);
+      : r.kind === "disk" ? viewDisk(s, d, body, r.dev) : r.kind === "netcheck" ? viewNetcheck(s, d, body) : viewNet(s, d, body, r.dev);
     $("perf-title").textContent = head.title;
     $("perf-sub").textContent = head.sub || "";
   };

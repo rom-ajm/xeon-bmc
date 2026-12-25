@@ -6,7 +6,7 @@
   const PREFS_KEY = "xeon-bmc-prefs";
   const DEFAULT_PREFS = Object.freeze({ theme: "system", units: "C", refresh: 1, eventFilter: "all", tab: "board",
     range: "10m", perfItem: "cpu", procGroup: true, procSort: { key: "cpu_pct", dir: -1 } });
-  const TABS = ["board", "performance", "processes", "system", "terminal"];
+  const TABS = ["board", "performance", "processes", "system"];
   // Old names that now live inside another tab: #health is System, Health.
   const TAB_ALIASES = { health: ["system", "health"] };
   const DAY = 86400;
@@ -53,7 +53,6 @@
     $("proc-group").checked = prefs.procGroup;
     schedule(0);
     if (last) render(last);
-    if (prefs.tab === "terminal") XB.term.shown(last);
     if (prefs.tab === "system") XB.system.shown(last);
   }
 
@@ -159,7 +158,7 @@
     const rows = (s.temps || []).filter(t => !/^cpu\s*[12]/i.test(t.name || "")).map(t =>
       el("tr", {}, el("td", {}, t.name.replace(/ Temp$/, "")), el("td", { class: "num" }, XB.temp(t.c)), el("td", { class: "num muted" }, XB.temp(t.warn))));
     (s.fans || []).forEach(f => rows.push(el("tr", {}, el("td", {}, f.name), el("td", { class: "num" }, `${Math.round(f.rpm)} rpm`),
-      el("td", { class: "num muted" }, f.health || ""))));
+      el("td", { class: "num muted" }, f.health && f.health !== "OK" ? f.health : ""))));
     $("sensors").replaceChildren(...rows);
     if (!rows.length) $("sensors").appendChild(el("tr")).appendChild(el("td", { class: "muted", colspan: 3 }, "No sensor readings"));
   }
@@ -290,13 +289,6 @@
   }
 
   /* ---------- tabs ---------- */
-  // The Terminal tab exists only when the dashboard knows the xeon's terminal (--term-url).
-  // System is always there (BMC health); its software sections need --admin-url.
-  function syncServiceTabs(s) {
-    const avail = XB.term.available(s);
-    if ($("tab-btn-terminal").hidden === avail) $("tab-btn-terminal").hidden = !avail;
-    if (!avail && prefs.tab === "terminal") setTab("board");
-  }
   function setTab(tab, fromHash) {
     const alias = TAB_ALIASES[tab];
     if (alias) [tab] = alias;
@@ -330,10 +322,9 @@
       board: [() => XB.board.update(s), () => XB.renderDetail(s)],
       performance: [() => XB.renderPerformance(s)],
       processes: [() => XB.renderProcesses(s)],
-      terminal: [() => XB.term.update(s)],
       system: [() => XB.system.update(s), ...(XB.system.view() === "health" ? [() => renderEvents(s), () => renderSensors(s)] : [])],
     };
-    const panels = [() => renderHeader(s), () => syncServiceTabs(s), () => XB.system.sync(s),
+    const panels = [() => renderHeader(s), () => XB.system.sync(s),
       () => { if (!$("power-menu").hidden) renderPowerMenu(s); },
       ...byTab[prefs.tab]];
     panels.forEach(fn => { try { fn(); } catch (e) { console.error("render:", e); } });

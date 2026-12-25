@@ -1,5 +1,7 @@
 # System tab: design, prototype and things to decide
 
+> The Terminal tab was removed on 2026-12-24 (SSH covers it). Terminal notes below are history.
+
 Status on 2026-10-22, second round: Rom answered the ten questions from the first prototype,
 and this version builds what he asked for. It's on the branch `system-tab`, not installed
 yet. The live dashboard on the Jetson is unchanged.

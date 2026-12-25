@@ -8,8 +8,7 @@ readable through the systemd-journal group. Every change goes through one root h
 only this user run, and that checks every argument again itself.
 
 The browser calls this directly from the dashboard page (cross-origin, with CORS); the
-Jetson never relays it. Same locks as the terminal (xeon_term.py, whose helpers this
-reuses): Unix socket only, the peer must be root (tailscaled) per SO_PEERCRED, the exact
+dashboard never relays it. Locks (xeon_locks.py): Unix socket only, the peer must be root (tailscaled) per SO_PEERCRED, the exact
 dashboard Origin, an allowed Tailscale login, an allowed Host. Every request also needs
 the header X-Xeon-Admin: 1, which forces a CORS preflight.
 
@@ -61,7 +60,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import xeon_admin_helper as policy  # noqa: E402  (the helper's rules, to show the right buttons)
 import xeon_unlock  # noqa: E402
-from xeon_term import LOCAL_HOSTS, host_allowed, normalize_origin, peer_uid, unix_server  # noqa: E402
+from xeon_locks import LOCAL_HOSTS, host_allowed, normalize_origin, peer_uid, unix_server  # noqa: E402
 
 HELPER = "/usr/local/sbin/xeon-admin-helper"
 SUDO = "/usr/bin/sudo"

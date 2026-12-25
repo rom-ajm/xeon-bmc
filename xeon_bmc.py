@@ -67,7 +67,7 @@ import push
 from admin_client import AdminClient
 from bmc_common import EVENT_LIMIT, SLOT_ORDER, State, fmt_code, post_stage  # noqa: F401
 from demo_source import DemoControls, demo_loop
-from web import LOCAL_HOSTS, admin_origin, host_allowed, make_handler, term_origin  # noqa: F401
+from web import LOCAL_HOSTS, admin_origin, host_allowed, make_handler  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_FETCH_LIMIT = 30  # max log entries fetched one by one per slow poll
@@ -559,9 +559,6 @@ def main():
     ap.add_argument("--control-user", action="append", default=[], metavar="LOGIN",
                     help="Tailscale login allowed to run controls (repeatable). tailscale serve "
                          "sets Tailscale-User-Login; requests without a matching one are refused")
-    ap.add_argument("--term-url", metavar="URL",
-                    help="the xeon's web terminal (agent/xeon_term.py) for the Terminal tab, "
-                         "e.g. wss://xeon.<tailnet>.ts.net:8767/term")
     ap.add_argument("--admin-url", metavar="URL",
                     help="the xeon's admin API (agent/xeon_admin.py) for the System tab, "
                          "e.g. https://xeon.<tailnet>.ts.net:8768")
@@ -580,7 +577,7 @@ def main():
     if not args.demo and not args.host:
         ap.error("--host is required (or use --demo)")
     connect_extra = []
-    for flag, url, check in (("--term-url", args.term_url, term_origin), ("--admin-url", args.admin_url, admin_origin),
+    for flag, url, check in (("--admin-url", args.admin_url, admin_origin),
                              ("--cockpit-url", args.cockpit_url, admin_origin)):
         if url:
             try:
@@ -621,7 +618,6 @@ def main():
         worker = threading.Thread(target=live_loop, args=(state, rf, args.interval, stop), daemon=True)
     worker.start()
     state.set("controls", ipmi_source.controls_state(controller is not None))
-    state.set("term", {"url": args.term_url} if args.term_url else None)
     state.set("admin", {"url": args.admin_url.rstrip("/"), "cockpit": (args.cockpit_url or "").rstrip("/") or None}
               if args.admin_url else None)
     if args.agent_url:

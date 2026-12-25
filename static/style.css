@@ -384,7 +384,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); backdrop-filter: blur(2px); }
    that swipes sideways, so the chart starts near the top. */
 /* ---------- system ---------- */
 .sys { display: flex; flex-direction: column; gap: 14px; }
-.sys .card .term-bar { margin-bottom: 12px; }
+.sys .card .card-bar { margin-bottom: 12px; }
 .sys-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .sys-tile {
   display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 11px 13px; border-radius: 11px;
@@ -465,19 +465,10 @@ a.sys-link b::after { content: " ↗"; color: var(--text-muted); font-weight: 50
 .set-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .set-actions .btn { padding: 6px 12px; font-size: 13px; }
 
-/* ---------- terminal ---------- */
-.term-card { display: flex; flex-direction: column; gap: 10px; }
-.term-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.card .term-bar h2 { margin: 0; }
-.term-status { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 12.5px; }
-/* xterm.js sizes itself to this box (the fit addon); its own padding is subtracted, ours would not be. */
-.term-screen { height: max(260px, calc(100dvh - 240px)); border-radius: 10px; overflow: hidden;
-  background: var(--surface-1); border: 1px solid var(--border); }
-.term-screen .xterm { height: 100%; padding: 8px 10px; }
-.term-screen .xterm .xterm-viewport { background-color: var(--surface-1); }  /* xterm.css paints it black */
-.term-keys { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.term-key { padding: 6px 11px; font: 600 12px var(--mono); flex: none; }
-@media (pointer: coarse) { .term-keys { display: flex; } }
+/* ---------- card title bar (System) ---------- */
+.card-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.card .card-bar h2 { margin: 0; }
+.bar-status { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 12.5px; }
 
 @media (max-width: 900px) {
   .perf { grid-template-columns: 1fr; }
@@ -578,10 +569,6 @@ table.procs tbody tr:hover td { background: var(--surface-2); }
   .sys-row.pkg .sys-ver, .sys-row.pkg .sys-origin { grid-column: 1 / -1; }
   .sys-row.log { grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 10px; }
   .sys-row.log .sys-msg { grid-column: 1 / -1; }
-  /* Terminal: the tab bar already names it; the screen fills what's left above the bars. */
-  .term-bar h2 { display: none; }
-  .term-bar .btn { padding: 6px 12px; }
-  .term-screen { height: max(200px, calc(100dvh - 270px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
 
   .grid { gap: 12px; }
   .card { padding: 14px; }

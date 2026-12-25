@@ -39,16 +39,10 @@ STATIC_FILES = {
     "/static/demo.js": ("static/demo.js", "text/javascript; charset=utf-8"),
     "/static/details.js": ("static/details.js", "text/javascript; charset=utf-8"),
     "/static/perf.js": ("static/perf.js", "text/javascript; charset=utf-8"),
-    "/static/term.js": ("static/term.js", "text/javascript; charset=utf-8"),
     "/static/system.js": ("static/system.js", "text/javascript; charset=utf-8"),
     "/static/alerts.js": ("static/alerts.js", "text/javascript; charset=utf-8"),
     # The service worker only shows alerts (no caching). Served from / so it covers the page.
     "/sw.js": ("static/sw.js", "text/javascript; charset=utf-8"),
-    # xterm.js 6.0.0 and its fit addon, unmodified copies (see third_party/xterm/README.md).
-    # term.js loads them only when the Terminal tab opens.
-    "/static/xterm.js": ("static/xterm.js", "text/javascript; charset=utf-8"),
-    "/static/xterm-addon-fit.js": ("static/xterm-addon-fit.js", "text/javascript; charset=utf-8"),
-    "/static/xterm.css": ("static/xterm.css", "text/css; charset=utf-8"),
     # Icons: browser tab, iOS home screen, Android install (manifest).
     "/favicon.ico": ("static/favicon.ico", "image/x-icon"),
     "/static/icon.svg": ("static/icon.svg", "image/svg+xml"),
@@ -68,7 +62,7 @@ SECURITY_HEADERS = {
 
 
 def content_security_policy(connect_extra=()):
-    """connect_extra: origins the page may also open connections to (the terminal's wss://)."""
+    """connect_extra: origins the page may also open connections to (the xeon's admin API)."""
     connect = " ".join(("'self'", *connect_extra))
     return ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             f"img-src 'self' data:; connect-src {connect}; frame-ancestors 'none'; "
@@ -76,7 +70,7 @@ def content_security_policy(connect_extra=()):
 
 
 def service_origin(url, schemes):
-    """'wss://xeon.example.ts.net:8767/term' -> 'wss://xeon.example.ts.net:8767' (for the CSP).
+    """'https://xeon.example.ts.net:8768/x' -> 'https://xeon.example.ts.net:8768' (for the CSP).
     Raises ValueError unless it's a plain URL with one of the given schemes."""
     u = urlsplit(url or "")
     if u.scheme not in schemes or not u.hostname or u.username or u.password or u.query or u.fragment:
@@ -86,11 +80,6 @@ def service_origin(url, schemes):
     if u.scheme in ("http", "ws") and u.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("only local testing may skip TLS: use https:// or wss://")
     return f"{u.scheme}://{u.netloc.lower()}"
-
-
-def term_origin(url):
-    """The terminal's WebSocket URL -> its origin."""
-    return service_origin(url, ("ws", "wss"))
 
 
 def admin_origin(url):
@@ -137,7 +126,7 @@ def make_handler(state, allowed_hosts=frozenset(LOCAL_HOSTS), controller=None, c
     tailscale serve sets Tailscale-User-Login itself (overwriting anything a client sends),
     so this is the real authorization; Origin and X-Xeon-BMC only stop browsers
     on other sites. Empty means nobody, even with a controller.
-    connect_extra: extra connect-src origins for the CSP (the xeon's terminal).
+    connect_extra: extra connect-src origins for the CSP (the xeon's admin API).
     pusher: push.Pusher for alerts (None: alerts off).
     unlock_check: (grant, action) -> "ok" | "locked" | "unreachable" | "error"
     (admin_client.check_grant); when set, destructive controls need a pass from the xeon."""

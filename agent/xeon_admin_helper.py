@@ -76,12 +76,12 @@ ALLOWED_TEMPLATES = frozenset()
 NEVER_STOP = frozenset({
     "tailscaled.service", "xeon-admin.service", "ssh.service", "sshd.service", "ssh.socket",
     "cockpit.socket", "cockpit.service", "NetworkManager.service", "networking.service",
-    "wpa_supplicant.service", "xeon-term.service", "xeon-agent.service",
+    "wpa_supplicant.service", "xeon-agent.service",
 })
 # Only units installed the normal way; not generated ones or ones under /home or /opt.
 UNIT_DIRS = ("/usr/lib/systemd/system/", "/lib/systemd/system/", "/etc/systemd/system/")
 # Restarting these drops the connection that asked, so the call returns before it's done.
-NO_WAIT = frozenset({"tailscaled.service", "xeon-admin.service", "xeon-term.service"})
+NO_WAIT = frozenset({"tailscaled.service", "xeon-admin.service"})
 
 
 def allowed_verbs(unit):

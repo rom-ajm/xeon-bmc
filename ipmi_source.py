@@ -179,6 +179,8 @@ def parse_sel(text, limit):
         _, date, time_str, sensor, event, direction = parts[:6]
         detail = parts[6] if len(parts) > 6 else ""
         msg = f"{sensor}: {event}" if event else sensor
+        if not event and re.fullmatch(r"Unknown #0x[0-9a-fA-F]{2}", sensor):
+            msg = f"OEM record #{sensor[-4:].lower()} (ipmitool has no details)"
         if direction.lower().startswith("deasserted"):
             msg += " (cleared)"
         if detail:

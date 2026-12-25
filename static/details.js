@@ -42,7 +42,7 @@ window.XB = window.XB || {};
   function attention(s) {
     const out = [], T = XB.tempsBy(s), on = (s.system || {}).power === "On";
     const add = (level, text, target) => out.push({ level, text, target });
-    if (!(s.bmc || {}).reachable && s.mode === "live") add("critical", "Can't reach the BMC. Check the Jetson's Ethernet link.");
+    if (!(s.bmc || {}).reachable && s.mode === "live") add("critical", "The dashboard can't read the BMC.");
     (s.events || []).filter(XB.isOpenAlarm).forEach(e => add(XB.sevKind(e.severity), `${e.message}`, "#health"));
     const cpu = [1, 2].map(n => ({ n, t: T[`CPU${n} Temp`], high: XB.cpuHigh(s, n), sock: socketOf(s, n - 1) }));
     cpu.forEach(({ n, t, high }) => {
@@ -171,7 +171,7 @@ window.XB = window.XB || {};
   function bmcPart(s, out) {
     const b = s.bmc || {}, c = s.controls || {};
     head(out, "ASPEED AST2500", "BMC", b.reachable ? `Online${b.firmware ? `, firmware ${b.firmware}` : ""}.` : `Not answering${b.error ? `: ${b.error}` : "."}`);
-    out.push(facts([["Address", b.host], ["Cable", "LAN1 (shared) to the Jetson's Ethernet"],
+    out.push(facts([["Read through", b.host === "in-band" ? "IPMI from the xeon itself" : b.host], ["Network", "LAN1 (shared), 192.168.137.50"],
       ["Dashboard account", "read-only polls; Operator only for power actions"], ["Power menu", c.enabled ? "on (each action confirmed)" : "off"]]));
     const a = el("a", { href: "https://192.168.137.50/", target: "_blank", rel: "noopener noreferrer", class: "detail-link", "data-fkey": "bmc-link" }, "Open the BMC web page");
     out.push(a, hint("The BMC also draws the VGA output, so its remote console shows BIOS, boot and the desktop."));
@@ -179,8 +179,8 @@ window.XB = window.XB || {};
 
   function portPart(s, out, id, meta) {
     const notes = {
-      lan1: "Shared with the BMC and cabled only to the Jetson (192.168.137.0/24). Never connect it to the apartment network.",
-      lan2: "The OS network, to the apartment wall jack.", vga: "Drawn by the BMC chip; blank until the BMC has booted.",
+      lan1: "Shared by the xeon (192.168.137.10) and the BMC (192.168.137.50).",
+      lan2: "Second onboard port, for the OS only.", vga: "Drawn by the BMC chip; blank until the BMC has booted.",
       usb: "Rear USB ports.",
     };
     head(out, "Port", meta.title, meta.summary && meta.summary !== "—" ? `${meta.summary}.` : null);

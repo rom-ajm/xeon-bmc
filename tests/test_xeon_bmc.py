@@ -257,15 +257,13 @@ class PasswordTests(unittest.TestCase):
                     xb.read_password("u", "h")
 
 
-class TerminalConfigTests(unittest.TestCase):
-    def test_term_origin(self):
+class ServiceConfigTests(unittest.TestCase):
+    def test_service_origin_rejects_odd_urls(self):
         import web
-        self.assertEqual(web.term_origin("wss://Xeon.example.ts.net:8767/term"), "wss://xeon.example.ts.net:8767")
-        self.assertEqual(web.term_origin("ws://127.0.0.1:8798/term"), "ws://127.0.0.1:8798")
-        for bad in ("", "https://xeon.example/term", "wss://", "wss://u:p@xeon/term", "wss://xeon/term?x=1",
-                    "wss://xeon/term; script-src *", "javascript:alert(1)", "ws://xeon.example.ts.net:8767/term"):
+        for bad in ("", "wss://xeon.example/x", "https://", "https://u:p@xeon/x", "https://xeon/x?x=1",
+                    "https://xeon/x; script-src *", "javascript:alert(1)"):
             with self.assertRaises(ValueError, msg=bad):
-                web.term_origin(bad)
+                web.admin_origin(bad)
 
     def test_admin_origin_needs_tls_unless_local(self):
         import web
@@ -275,14 +273,14 @@ class TerminalConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 web.admin_origin(bad)
 
-    def test_csp_adds_the_terminal_origin_to_connect_src_only(self):
+    def test_csp_adds_the_admin_origin_to_connect_src_only(self):
         import web
-        csp = web.content_security_policy(("wss://xeon.example.ts.net:8767",))
-        self.assertIn("connect-src 'self' wss://xeon.example.ts.net:8767;", csp)
+        csp = web.content_security_policy(("https://xeon.example.ts.net:8768",))
+        self.assertIn("connect-src 'self' https://xeon.example.ts.net:8768;", csp)
         self.assertIn("script-src 'self';", csp)
 
-    def test_state_has_no_terminal_by_default(self):
-        self.assertIsNone(xb.State("demo", "demo").snapshot()["term"])
+    def test_state_has_no_terminal(self):
+        self.assertNotIn("term", xb.State("demo", "demo").snapshot())
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 /* Service worker: shows the dashboard's alerts (Web Push, sent by push.py). It caches
-   nothing and handles no page loads, so the dashboard always comes fresh from the Jetson.
+   nothing and handles no page loads, so the dashboard always comes fresh from the server.
    Alert text goes into the notification as plain text; a tap only ever opens this dashboard. */
 "use strict";
 self.addEventListener("install", () => self.skipWaiting());

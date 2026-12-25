@@ -4,7 +4,7 @@
 #   cd ~/xeon-bmc && sudo ./deploy/install-xeon-admin.sh
 #
 # - creates the system user xeon-admin (no login, no home) if missing
-# - copies xeon_admin.py, xeon_term.py (shared locks), xeon_unlock.py (password unlock) and
+# - copies xeon_admin.py, xeon_locks.py (shared locks), xeon_unlock.py (password unlock) and
 #   xeon_admin_helper.py to /opt/xeon-bmc
 # - installs the root helper as /usr/local/sbin/xeon-admin-helper (root:root 0755) and ONE
 #   sudo rule, checked with visudo first: xeon-admin may run that helper, nothing else
@@ -34,11 +34,12 @@ fi
 if [ "${1:-}" = "--uninstall" ]; then
   tailscale serve --https="$TS_HTTPS_PORT" off 2>/dev/null || true
   systemctl disable --now xeon-admin.service 2>/dev/null || true
-  rm -f /etc/systemd/system/xeon-admin.service "$SUDOERS" "$HELPER" "$APP_DIR/xeon_admin.py" "$APP_DIR/xeon_admin_helper.py"
+  rm -f /etc/systemd/system/xeon-admin.service "$SUDOERS" "$HELPER" "$APP_DIR/xeon_admin.py" "$APP_DIR/xeon_admin_helper.py" \
+    "$APP_DIR/xeon_locks.py" "$APP_DIR/xeon_unlock.py"
   rm -rf "$CONF_DIR" /run/xeon-admin-helper
   systemctl daemon-reload
-  echo "Removed. Left in place: the xeon-admin user (userdel xeon-admin), favorites in"
-  echo "/var/lib/xeon-admin, and $APP_DIR/xeon_unlock.py (the terminal uses it too)."
+  echo "Removed. Left in place: the xeon-admin user (userdel xeon-admin) and favorites in"
+  echo "/var/lib/xeon-admin."
   exit 0
 fi
 
@@ -77,7 +78,7 @@ echo "==> Installing the service to $APP_DIR and the root helper to $HELPER"
 # Root-owned and not writable by anyone else: xeon-admin imports its rules from here.
 install -d -o root -g root -m 755 "$APP_DIR"
 chown root:root "$APP_DIR" && chmod go-w "$APP_DIR"
-install -o root -g root -m 644 "$SRC_DIR/agent/xeon_admin.py" "$SRC_DIR/agent/xeon_term.py" \
+install -o root -g root -m 644 "$SRC_DIR/agent/xeon_admin.py" "$SRC_DIR/agent/xeon_locks.py" \
   "$SRC_DIR/agent/xeon_unlock.py" "$SRC_DIR/agent/xeon_admin_helper.py" "$APP_DIR/"
 install -o root -g root -m 755 "$SRC_DIR/agent/xeon_admin_helper.py" "$HELPER"
 

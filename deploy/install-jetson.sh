@@ -9,7 +9,6 @@
 # - installs ipmitool if missing (the default data source; Redfish needs a license)
 # - installs and starts the xeon-bmc systemd service (127.0.0.1:8765), polling the
 #   xeon's host agent (AGENT_URL) and with machine controls on (ENABLE_CONTROLS=0 to turn off)
-# - shows the Terminal tab for the xeon's web terminal (TERM_URL; ENABLE_TERM=0 to hide it)
 # - shows the System tab's software sections for the xeon's admin API (ADMIN_URL, COCKPIT_URL;
 #   ENABLE_ADMIN=0 to hide them); BMC power actions then ask for the same password
 # - alerts to the installed app (Web Push): needs python3-cryptography, installed if missing
@@ -73,15 +72,8 @@ if [ "${ENABLE_CONTROLS:-1}" = "1" ]; then
     echo "==> Could not read your Tailscale login; machine controls stay off" >&2
   fi
 fi
-# The xeon's web terminal (deploy/install-xeon-term.sh). The browser connects to it
-# directly; this only tells the page where it is and allows it in the CSP.
-if [ "${ENABLE_TERM:-1}" = "1" ]; then
-  TERM_URL="${TERM_URL:-wss://xeon.${TS_NAME#*.}:8767/term}"
-  EXTRA_ARGS="${EXTRA_ARGS:+$EXTRA_ARGS }--term-url $TERM_URL"
-  echo "==> Terminal tab on: $TERM_URL"
-fi
 # The xeon's admin API (deploy/install-xeon-admin.sh) for the System tab, and Cockpit for
-# its links. Like the terminal, the browser talks to the xeon directly.
+# its links. The browser talks to the xeon directly.
 if [ "${ENABLE_ADMIN:-1}" = "1" ]; then
   ADMIN_URL="${ADMIN_URL:-https://xeon.${TS_NAME#*.}:8768}"
   COCKPIT_URL="${COCKPIT_URL:-https://xeon.${TS_NAME#*.}:9090}"

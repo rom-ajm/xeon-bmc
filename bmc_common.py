@@ -173,7 +173,6 @@ class State:
             "host_error": None,
             "host_down_since": None,  # when the host agent stopped answering (epoch s)
             "controls": {"enabled": False, "actions": {}, "destructive": []},
-            "term": None,  # {"url": wss://...} when the xeon's web terminal is configured
             "admin": None,  # {"url": https://..., "cockpit": https://...} for the System tab
         }
         self._short = SeriesTable(CORE_SERIES)

@@ -19,7 +19,7 @@
     ["Storage", "/storage", "Disks, partitions, mounts, RAID, health (SMART)"],
     ["Networking", "/network", "Interfaces, firewall, bridges"],
     ["Accounts", "/users", "Users, groups, passwords, SSH keys"],
-    ["Terminal", "/system/terminal", "Cockpit's own terminal (the Terminal tab is the same idea)"],
+    ["Terminal", "/system/terminal", "A shell in the browser, for when SSH isn't handy"],
   ];
   const STATE = {
     failed: ["critical", "Failed"], activating: ["info", "Starting"], deactivating: ["info", "Stopping"],
@@ -212,7 +212,7 @@
     const b = el("button", { type: "button", class: "btn sys-btn" + (danger ? " danger-soft" : "") }, label);
     const text = verb === "stop"
       ? `Stop ${s.name}? It stays stopped until you start it or the xeon restarts${s.enabled === "enabled" ? " (it starts at boot)" : ""}.`
-      : `${label} ${s.name}?` + (s.name === "xeon-term.service" ? " Every open terminal will close." : "")
+      : `${label} ${s.name}?`
         + (s.name === "tailscaled.service" ? " The dashboard loses the xeon for a few seconds." : "");
     b.addEventListener("click", () => act({ action: "unit", verb, unit: s.name },
       { title: `${label} ${s.name}`, text, ok: label, danger: verb !== "start" }));
@@ -476,7 +476,7 @@
     return act({ action: verb }, {
       title: reboot ? "Restart the OS" : "Shut down the OS", ok: reboot ? "Restart" : "Shut down", danger: true, typeXeon: true,
       text: reboot
-        ? "Debian stops every service properly, then the xeon boots again (a few minutes). Open terminals close."
+        ? "Debian stops every service properly, then the xeon boots again (a few minutes). SSH sessions close."
         : "Debian stops every service properly and powers off. Start it again with Power on in this menu.",
     }, reboot ? "Restarting the OS needs your password." : "Shutting down needs your password.");
   }

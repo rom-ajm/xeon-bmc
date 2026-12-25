@@ -138,7 +138,7 @@ class HelperActions(unittest.TestCase):
             self.assertEqual(len(calls), 1, (verb, boot))
 
     def test_lifelines_never_disabled(self):
-        for unit in ("tailscaled.service", "ssh.service", "xeon-admin.service", "xeon-term.service"):
+        for unit in ("tailscaled.service", "ssh.service", "xeon-admin.service", "xeon-agent.service"):
             _, out, calls = self.call(["unit", "disable", unit])
             self.assertFalse(out["ok"], unit)
             self.assertEqual(calls, [], unit)

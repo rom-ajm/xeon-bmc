@@ -287,7 +287,7 @@ window.XB = window.XB || {};
     XB.setText(parts.bmc.refs.val, bmc.firmware ? `fw ${bmc.firmware}` : "");
     parts.bmc.summary = bmc.reachable ? `Reachable · fw ${bmc.firmware || "?"}` : "Unreachable";
     setAttr(parts.lan1.refs.led, "fill", bmc.reachable ? "var(--good)" : "var(--critical)");
-    parts.lan1.summary = bmc.reachable ? "Link up to the Jetson" : "No BMC response";
+    parts.lan1.summary = bmc.reachable ? "BMC answering" : "No BMC response";
     const lan2 = host && (host.net || []).find(n => /^eno2|^enp|^eth/.test(n.iface));
     setAttr(parts.lan2.refs.led, "fill", host ? "var(--good)" : "var(--text-muted)");
     parts.lan2.summary = lan2 ? `↓ ${XB.rate(lan2.rx_bps)} ↑ ${XB.rate(lan2.tx_bps)}` : (host ? "Up" : "Host agent offline");

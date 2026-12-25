@@ -52,6 +52,10 @@ workstation. Python standard library + one `ipmitool` binary, plain JS, no build
   `/api/history`), `app.js` header/power menu/health/settings/polling, `charts.js` shared
   helpers, `system.js` the System tab, `demo.js` the in-browser simulation (`?demo`, or when no helper answers).
   The password dialog (`XB.askPassword`) is in `app.js`; tokens stay in page memory only.
+  The board is dark in both themes (tokens under `svg.board` in `style.css`); class `deco` is
+  scenery, never clickable. Its lanes follow the real wiring, and `setFlow` lights them from real
+  disk and network rates only (no invented activity). No mounting holes and no header clock or
+  model name (Rom, 2026-12-25).
   `#cpu2` / `#slot-6` style hashes preselect a board part; `?range=24h` presets the charts.
   Phones (≤700 px): compact header, tabs as a bottom bar, and a portrait board drawing
   (`TALL` in `board.js`, rebuilt when the width crosses 700 px). Up to 900 px the Performance

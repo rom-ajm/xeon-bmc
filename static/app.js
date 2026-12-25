@@ -61,7 +61,6 @@
   const setClass = (node, cls) => { if (node.className !== cls) node.className = cls; };
   function renderHeader(s) {
     const sys = s.system || {}, bmc = s.bmc || {};
-    setText($("subtitle"), [sys.manufacturer, sys.model].filter(Boolean).join(" ") || "Supermicro BMC");
     const power = sys.power;
     const state = power === "On" ? "on" : power === "Off" ? "off" : "unknown";
     if ($("power-btn").dataset.state !== state) $("power-btn").dataset.state = state;
@@ -430,7 +429,6 @@
     $("unlock").addEventListener("close", () => { $("unlock-pw").value = ""; cancelUnlock(); });
     matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (prefs.theme === "system") applyPrefs(); });
     window.addEventListener("resize", () => { if (last) render(last); });
-    setInterval(() => setText($("clock"), new Date().toLocaleTimeString([], { hour12: false })), 250);
     const query = new URLSearchParams(location.search);
     if (query.has("demo")) demoTick = XB.makeBrowserDemo();
     if (XB.RANGES[query.get("range")]) prefs = { ...prefs, range: query.get("range") };  // e.g. ?range=24h#performance

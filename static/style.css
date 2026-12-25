@@ -19,8 +19,6 @@
   --warning: #fab219;
   --serious: #ec835a;
   --critical: #d03b3b;
-  --board: #e9efe6;
-  --board-trace: #cfdac9;
   --chip: #2b2f33;
   --chip-text: #f0efec;
   --heat-0: #8fbbe8;
@@ -49,8 +47,6 @@
   --series-1: #3987e5;
   --series-2: #e0632f;
   --seq-track: #18355c;
-  --board: #101912;
-  --board-trace: #1c2b1f;
   --chip: #050606;
   --chip-text: #c3c2b7;
   --heat-0: #2f6fb8;
@@ -79,14 +75,13 @@ button, input, select { font: inherit; color: inherit; }
 .muted { color: var(--text-muted); }
 
 /* ---------- header ---------- */
-header.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
-.brand { display: flex; align-items: baseline; gap: 12px; margin-right: 6px; }
-.brand h1 { font: 650 26px/1 var(--mono); letter-spacing: -0.5px; margin: 0; }
-.brand .sub { color: var(--text-secondary); font-size: 13px; }
+header.top { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.brand h1 { font: 650 28px/1 var(--mono); letter-spacing: -0.8px; margin: 0; }
+.head-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 30px;
-  border: 1px solid var(--border); border-radius: 999px; padding: 0 12px;
-  font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--surface-1);
+  display: inline-flex; align-items: center; gap: 8px; height: 34px;
+  border: 1px solid var(--border); border-radius: 10px; padding: 0 12px;
+  font-size: 12.5px; font-weight: 600; color: var(--text-secondary); background: var(--surface-1);
   white-space: nowrap;
 }
 .chip svg { width: 15px; height: 15px; flex: none; }
@@ -96,7 +91,6 @@ header.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; mar
 .dot.idle { background: var(--warning); }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .spacer { flex: 1; }
-.clock { font: 600 20px/1 var(--mono); font-variant-numeric: tabular-nums; }
 .icon-btn {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1);
@@ -137,11 +131,46 @@ header.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; mar
 .board-card { padding: 10px 12px 12px; }
 .board-wrap { position: relative; }
 svg.board { width: 100%; height: auto; display: block; }
-.board .pcb { fill: var(--board); stroke: var(--border-strong); stroke-width: 1.5; }
-.board .trace { stroke: var(--board-trace); stroke-width: 2; fill: none; }
-.board .hole { fill: var(--page); stroke: var(--board-trace); stroke-width: 2; }
+/* The board is dark in both themes, like the real thing: it carries its own tokens. */
+svg.board {
+  --text-primary: #eef3f0; --text-secondary: #b7c4bd; --text-muted: #84948c;
+  --border-strong: rgba(255, 255, 255, 0.20); --axis: #55625b; --surface-3: #2b3531;
+  --good: #35c759; --chip: #14181a; --chip-text: #eef3f0; --gold: #d3a94e; --trace: #29453a;
+}
+.board .pcb { fill: url(#g-pcb); stroke: #33473e; stroke-width: 1.5; }
+.g-pcb-0 { stop-color: #17261f; } .g-pcb-1 { stop-color: #101b17; } .g-pcb-2 { stop-color: #0b1311; }
+.g-steel-0 { stop-color: #6d767b; } .g-steel-1 { stop-color: #40484c; } .g-steel-2 { stop-color: #2a3033; }
+.g-nickel-0 { stop-color: #3a4247; } .g-nickel-1 { stop-color: #1f2427; } .g-nickel-2 { stop-color: #15191b; }
+.g-sink-0 { stop-color: #465157; } .g-sink-1 { stop-color: #262d31; }
+.g-gloss-0 { stop-color: #fff; stop-opacity: .24; } .g-gloss-1 { stop-color: #fff; stop-opacity: 0; } .g-gloss-2 { stop-color: #000; stop-opacity: .34; }
+.board .deco { pointer-events: none; }
+.board .pcb-edge { fill: none; stroke: rgba(255, 255, 255, .05); }
+.board .trace { stroke: var(--trace); stroke-width: 1.5; fill: none; stroke-linejoin: round; }
+.board .plug { fill: #0a0e0d; stroke: #46534c; stroke-width: 1; }
+.board .pin { fill: #1f2825; stroke: #39453f; stroke-width: .6; }
+.board .contact { fill: var(--gold); opacity: .55; }
+.board .choke { fill: #2c3431; stroke: #46534c; stroke-width: .8; }
+.board .smd { fill: #6f6a58; }
+.board .outline { fill: none; stroke: rgba(255, 255, 255, .09); }
+.board .fin { stroke: rgba(0, 0, 0, .42); stroke-width: 2; }
+.board .gold { fill: var(--gold); opacity: .85; }
+/* Live traffic along a device's lanes; board.js sets the level (0 to 4) and direction. */
+.board .flow { fill: none; stroke: #6ff0a8; stroke-linecap: round; opacity: 0; transition: opacity .6s; --t: 3.2s; }
+.board .flow path { stroke-dasharray: 14 86; animation: flow var(--t) linear infinite; }
+.board .flow .core { stroke-width: 2.2; }
+.board .flow .glow { stroke-width: 7; opacity: .28; }
+.board .flow[data-dir="out"] path { animation-direction: reverse; }
+.board .flow[data-level="0"] path { animation: none; }
+.board .flow[data-level="1"] { opacity: .5; }
+.board .flow[data-level="2"] { opacity: .75; --t: 2.2s; }
+.board .flow[data-level="3"] { opacity: .95; --t: 1.3s; }
+.board .flow[data-level="4"] { opacity: 1; --t: .7s; }
+@keyframes flow { to { stroke-dashoffset: -100; } }
+svg.board.off .flow { opacity: 0; }
 .board .silk { fill: var(--text-muted); font: 600 10px var(--mono); letter-spacing: 0.6px; pointer-events: none; }
 .board .silk.big { font-size: 13px; fill: var(--text-secondary); }
+.board .silk.cpu-name { fill: var(--text-secondary); }
+.board .etch { fill: rgba(255, 255, 255, .34); font: 600 7.5px var(--mono); letter-spacing: .5px; pointer-events: none; }
 .board .val { fill: var(--text-primary); font: 650 15px var(--mono); pointer-events: none; }
 .board .val.small { font-size: 11px; }
 .board .val.inv { fill: var(--chip-text); }
@@ -149,44 +178,65 @@ svg.board { width: 100%; height: auto; display: block; }
 /* Portrait board on phones: drawn smaller, so the text is bigger in board units. */
 svg.board.tall .silk { font-size: 15px; letter-spacing: 0.3px; }
 svg.board.tall .silk.big { font-size: 18px; }
+svg.board.tall .silk.cpu-name { font-size: 14px; }
+svg.board.tall .etch { font-size: 10px; }
+svg.board.tall .port .silk { font-size: 12px; }
 svg.board.tall .val { font-size: 20px; }
 svg.board.tall .val.small { font-size: 15px; }
 svg.board.tall .val.cpu-temp { font-size: 34px; }
 .part { cursor: pointer; outline: none; }
 .part .body { stroke: var(--border-strong); stroke-width: 1.2; transition: fill .6s, stroke .2s; }
-.part:hover .body, .part.selected .body { stroke: var(--text-primary); stroke-width: 2.2; }
+svg.board .part:hover .body, svg.board .part.selected .body { stroke: var(--text-primary); stroke-width: 2.2; }
 .part.selected .body { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--series-1) 60%, transparent)); }
 .part.dim { opacity: 0.45; }
-.socket .body { fill: var(--chip); }
-.socket .ihs { fill: none; stroke: color-mix(in srgb, var(--chip-text) 25%, transparent); stroke-width: 1; }
+.socket .body { fill: url(#g-steel); }
+.socket .ihs { fill: url(#g-nickel); stroke: rgba(255, 255, 255, .22); stroke-width: 1; }
 .heatfill { transition: fill .8s; }
 .ring-track { fill: none; stroke: color-mix(in srgb, var(--chip-text) 14%, transparent); stroke-width: 7; }
 .ring { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .8s; }
 .dimm .body.dram { fill: var(--series-1); }
 .dimm .body.pmem { fill: var(--series-2); }
-.dimm .body.empty { fill: transparent; stroke-dasharray: 3 3; stroke: var(--axis); }
+.dimm .body.empty { fill: #0b100e; stroke: #46534c; }
+.dimm .latch { fill: #4d5a54; }
+.dimm .channel { fill: #000; stroke: #333f39; stroke-width: .7; display: none; }
+.dimm .ram-chip { fill: rgba(0, 0, 0, .42); display: none; }
+.dimm .sticker { fill: rgba(255, 255, 255, .5); display: none; }
+.dimm .gloss { fill: url(#g-gloss); display: none; }
+.dimm[data-kind="empty"] .channel, .dimm[data-kind="dram"] .ram-chip, .dimm[data-kind="pmem"] .sticker,
+.dimm[data-kind="dram"] .gloss, .dimm[data-kind="pmem"] .gloss { display: inline; }
+.dimm[data-kind="dram"] .latch, .dimm[data-kind="pmem"] .latch { fill: #a9b5af; }
 .dimm .body.fault { fill: transparent; stroke: var(--critical); stroke-width: 2.4; }
 .dimm .cap { transition: fill .8s; }
 .chipbox .body { fill: var(--chip); }
-.vrm .body { fill: var(--surface-3); }
-.slot .body { fill: var(--surface-3); }
-.slot.occupied .body { fill: color-mix(in srgb, var(--series-1) 30%, var(--surface-3)); }
-.slot.occupied.nvme .body { fill: color-mix(in srgb, var(--good) 26%, var(--surface-3)); }
+.chipbox .die { fill: none; stroke: rgba(255, 255, 255, .12); }
+.chipbox[data-id="pch"] .body, .vrm .body { fill: url(#g-sink); }
+.slot .body { fill: #0b100e; stroke: #46534c; }
+.slot .pins { stroke: var(--gold); stroke-width: 2.2; stroke-dasharray: 1.6 2.4; opacity: .5; fill: none; }
+.slot .fingers { stroke: var(--gold); stroke-width: 3; stroke-dasharray: 2 1.6; fill: none; }
+.slot .bracket { fill: #9aa5a0; }
+.slot .sheen { fill: rgba(255, 255, 255, .09); }
+.slot.occupied .body { fill: color-mix(in srgb, var(--series-1) 48%, #131a18); stroke: var(--border-strong); }
+.slot.occupied.nvme .body { fill: color-mix(in srgb, var(--good) 38%, #131a18); }
+.slot.occupied .silk { fill: var(--text-secondary); }
 .board .silk.strong { fill: var(--text-primary); }
-.port .body { fill: var(--surface-3); }
+.port .body { fill: url(#g-steel); }
+.port .jack { fill: #0a0e0d; }
+.port .jack.vga { fill: #1b3a75; }
 .fanhdr .body { fill: var(--surface-3); }
-.fan .blades { fill: color-mix(in srgb, var(--text-primary) 55%, transparent); transform-box: fill-box; transform-origin: center; }
+.fan .hub { fill: #55635c; }
+.fan .blades { fill: #a3b1aa; transform-box: fill-box; transform-origin: center; }
 .fan.spinning .blades { animation: spin var(--spin, 2s) linear infinite; }
-.fan .frame { fill: color-mix(in srgb, var(--surface-1) 55%, transparent); stroke: var(--border-strong); stroke-width: 1.5; }
+.fan .frame { fill: #0a0e0d; stroke: var(--border-strong); stroke-width: 1.5; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .fan.spinning .blades { animation: none; } .dot.live { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fan.spinning .blades { animation: none; } .dot.live { animation: none; }
+  .board .flow path { animation: none; stroke-dasharray: none; } .board .flow .core { stroke-width: 1.4; } }
 .link-line { stroke: var(--series-1); stroke-width: 2; stroke-dasharray: 4 5; fill: none; }
 .link-line.down { stroke: var(--critical); }
 
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 6px 4px 0; align-items: center; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-.sw.empty { border: 1px dashed var(--axis); }
+.sw.empty { background: #0b100e; border: 1px solid #55625b; }
 .sw.fault { border: 2px solid var(--critical); }
 .heatbar { width: 90px; height: 8px; border-radius: 4px;
   background: linear-gradient(90deg, var(--heat-0), var(--heat-1), var(--heat-2), var(--heat-3), var(--heat-4)); }
@@ -555,15 +605,16 @@ table.procs tbody tr:hover td { background: var(--surface-2); }
   body { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
          calc(84px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 
-  /* Header: name, power, settings on one line; status pills below; no clock or model. */
+  /* Header: name, power, settings on one line; status pills below. */
   header.top { gap: 8px; margin-bottom: 12px; }
+  .head-right { display: contents; }
   .brand { order: 1; margin-right: auto; }
-  .brand .sub, .clock, header.top > .spacer { display: none; }
   .power-wrap { order: 2; }
   #settings-btn { order: 3; }
   .pills { order: 4; display: flex; gap: 6px; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
   .pills::-webkit-scrollbar { display: none; }
-  .chip { height: 28px; padding: 0 10px; flex: none; }
+  .chip { height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
+  .power-wrap .chip { height: 34px; }
   .chip-more, #chip-bmc .ext { display: none; }
   .menu { left: auto; right: 0; width: min(300px, calc(100vw - 24px)); }
   .menu-item { padding: 11px 10px; }  /* bigger touch targets */
